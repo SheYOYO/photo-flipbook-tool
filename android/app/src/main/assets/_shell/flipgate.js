@@ -35,23 +35,14 @@
   var TAG = '[flipgate]';
   function log(m) { try { console.log(TAG + ' ' + m); } catch (e) { /* 忽略 */ } }
 
-  var GATE_TIMEOUT_MS = 1500;
   var bottomEl = null;
   var observer = null;
   var rafId = 0;
-  var timeoutId = 0;
   var armed = false;
+  var armedEdge = null;   // 翻动开始瞬间的 data-edge（翻动期间属性会被改，不能现查）
 
   function bookEl() {
     return document.getElementById('book') || document.querySelector('.book');
-  }
-
-  function isCoverFlip() {
-    var b = bookEl();
-    if (!b) { return false; }
-    if (b.getAttribute('data-layout') !== 'landscape') { return false; }
-    var edge = b.getAttribute('data-edge');
-    return edge === 'front' || edge === 'back';
   }
 
   function visibleItems() {
@@ -118,8 +109,8 @@
       bottomEl = null;
     }
     armed = false;
+    armedEdge = null;
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    if (timeoutId) { clearTimeout(timeoutId); timeoutId = 0; }
     if (reason) { log('清场：' + reason); }
   }
 
@@ -149,7 +140,6 @@
       });
       observer.observe(bottomEl, { attributes: true, attributeFilter: ['style'] });
       log('底页挂上裁剪（z ' + parseZ(bottomEl) + '）');
-      timeoutId = setTimeout(function () { release('兜底超时'); }, GATE_TIMEOUT_MS);
       rafId = requestAnimationFrame(tick);
     } catch (e) {
       release('异常');
@@ -159,10 +149,18 @@
   function onStateChange(state) {
     try {
       var turning = state !== 'read';
-      if (turning && isCoverFlip() && !bottomEl) {
-        armed = true;
-        requestAnimationFrame(gate);
-      } else if (!turning) {
+      if (turning) {
+        var b = bookEl();
+        if (!b || b.getAttribute('data-layout') !== 'landscape') { return; }
+        // 只在翻动开始瞬间读 data-edge：翻动期间该属性会被改成 inside，
+        // 不能现查；已经挂上就不重复挂。
+        var edge = b.getAttribute('data-edge');
+        if ((edge === 'front' || edge === 'back') && !armed) {
+          armed = true;
+          armedEdge = edge;
+          requestAnimationFrame(gate);
+        }
+      } else {
         release('翻动结束');
       }
     } catch (e) { /* 忽略 */ }
