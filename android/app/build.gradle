@@ -11,9 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 6
-        // ★ 0.4.0-m4h = 方案F第1层（翻动期间整藏底页）测试包；m4g 是E修正、m4f 是方案E、m4e 是方案D
-        versionName "0.4.0-m4h"
+        versionCode 7
+        // ★ 0.4.0-m4i = 方案F第2层（翻动页角度驱动的渐进露出条带）测试包；m4h 是第1层整藏
+        versionName "0.4.0-m4i"
     }
 
     buildTypes {
