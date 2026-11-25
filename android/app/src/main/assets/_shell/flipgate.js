@@ -1,5 +1,5 @@
 /* ============================================================================
- * 翻封面/封底时的「下一页抢跑」裁剪（flipgate.js）—— 方案 D
+ * 翻封面/封底时的「下一页抢跑」裁剪（flipgate.js）—— 方案 D 几何 + 帧内强制（E）
  * ============================================================================
  *
  * 前两版为什么没成功（已对着库源码核实）：
@@ -8,13 +8,21 @@
  *     封面（rotateY 360°→180°）和翻动页（180°→0°），按 DOM 序排在前的封面被
  *     当成跟踪对象，露出条带在翻页后半程反而收缩。
  *
- * 方案 D 的思路（几何零猜测）：
+ * 方案 D（几何零猜测）：
  *   翻页库其实**每帧都算好了**「下一页该露出哪一块」的多边形
  *   （flipController.calc.getBottomClipArea()），但 HTML 渲染器只有软页路径
  *   drawSoft 会把它写成 clip-path；封面/封底强制走硬页路径 drawHard，
  *   drawHard 写死 clip-path: none —— 库自己算的多边形被白白丢掉了。
  *   本补丁：每帧把库算好的多边形按库自己的坐标换算，原样写回底页元素，
  *   方向（front/back）、回弹、松手动画全都自动正确，因为几何就是库自己给的。
+ *
+ * 方案 E（帧内强制，真机 CDP 实测后加）：
+ *   真机实测发现：库每帧用 style.cssText 整体覆写底页（含 clip-path:none），
+ *   与补丁的 rAF 逐帧写入产生竞态 —— 谁最后写谁生效，实测两种顺序都出现，
+ *   导致裁剪时有时无、屏幕上经常还是整块。改为 MutationObserver 盯住底页的
+ *   style 属性：库一写完 cssText（微任务时机、必然先于浏览器绘制），
+ *   立即把多边形写回（带 !important），与帧序无关，保证上屏前最后一笔
+ *   一定是补丁的裁剪。
  *
  * 红线（不变）：
  *   · 书（成品）一个字不改；不碰透明度；
@@ -29,6 +37,7 @@
 
   var GATE_TIMEOUT_MS = 1500;
   var bottomEl = null;
+  var observer = null;
   var rafId = 0;
   var timeoutId = 0;
   var armed = false;
@@ -84,11 +93,27 @@
     return 'polygon(' + pts.join(', ') + ')';
   }
 
+  /** 把多边形写回底页（带 !important；值没变就不写，防止观察器自触发死循环）。 */
+  function applyPoly() {
+    if (!bottomEl) { return; }
+    var poly = bottomPolygon();
+    // 算不出来就整页藏起，绝不放整块出来
+    if (poly === null) { poly = 'polygon(0 0, 0 0, 0 0)'; }
+    var cur = bottomEl.style.getPropertyValue('clip-path');
+    if (cur === poly) { return; }
+    bottomEl.style.setProperty('clip-path', poly, 'important');
+    bottomEl.style.setProperty('-webkit-clip-path', poly, 'important');
+  }
+
   function release(reason) {
+    if (observer) {
+      try { observer.disconnect(); } catch (e) { /* 忽略 */ }
+      observer = null;
+    }
     if (bottomEl) {
       try {
-        bottomEl.style.clipPath = '';
-        bottomEl.style.webkitClipPath = '';
+        bottomEl.style.removeProperty('clip-path');
+        bottomEl.style.removeProperty('-webkit-clip-path');
       } catch (e) { /* 忽略 */ }
       bottomEl = null;
     }
@@ -101,11 +126,7 @@
   function tick() {
     if (!bottomEl) { return; }
     try {
-      var poly = bottomPolygon();
-      // 算不出来就整页藏起，绝不放整块出来
-      if (poly === null) { poly = 'polygon(0 0, 0 0, 0 0)'; }
-      bottomEl.style.clipPath = poly;
-      bottomEl.style.webkitClipPath = poly;
+      applyPoly();   // 兜底：万一库某帧没写 cssText，rAF 也补一笔
       rafId = requestAnimationFrame(tick);
     } catch (e) {
       release('异常');
@@ -121,6 +142,12 @@
       var lowest = sorted[sorted.length - 1];
       if (parseZ(lowest) >= parseZ(sorted[0])) { return; }   // 不是翻动形态，下一帧再看
       bottomEl = lowest;   // 翻动期间 z=startZIndex+3 的只有底页
+      applyPoly();
+      // 帧内强制：库每帧 cssText 覆写底页 ⇒ 观察器立即补回裁剪（微任务、先于绘制）
+      observer = new MutationObserver(function () {
+        try { applyPoly(); } catch (e) { /* 忽略 */ }
+      });
+      observer.observe(bottomEl, { attributes: true, attributeFilter: ['style'] });
       log('底页挂上裁剪（z ' + parseZ(bottomEl) + '）');
       timeoutId = setTimeout(function () { release('兜底超时'); }, GATE_TIMEOUT_MS);
       rafId = requestAnimationFrame(tick);
@@ -146,7 +173,8 @@
       var w = window;
       if (w.__pf && w.__pf.on) {
         w.__pf.on('changeState', function (ev) { onStateChange(ev && ev.data); });
-        log('已挂上 changeState（方案 D）');
+        w.__flipgateE = true;   // 供 CDP 验证方案 E 是否已加载
+        log('已挂上 changeState（方案 D+E）');
         return;
       }
       setTimeout(arm, 100);

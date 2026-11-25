@@ -11,9 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 3
-        // ★ 0.4.0-m4e = 方案D（应用库自算的底页露出多边形）测试包；m4d 是方案B、m4c 是方案A
-        versionName "0.4.0-m4e"
+        versionCode 4
+        // ★ 0.4.0-m4f = 方案D+E（库自算底页多边形 + MutationObserver 帧内强制）测试包；m4e 是方案D、m4d 是方案B、m4c 是方案A
+        versionName "0.4.0-m4f"
     }
 
     buildTypes {
