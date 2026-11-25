@@ -11,8 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 1
-        versionName "0.4.0-m4c"
+        versionCode 2
+        // ★ 0.4.0-m4d = 方案B（clip-path 跟随翻动页前缘）测试包；上一版 m4c 是方案A
+        versionName "0.4.0-m4d"
     }
 
     buildTypes {
