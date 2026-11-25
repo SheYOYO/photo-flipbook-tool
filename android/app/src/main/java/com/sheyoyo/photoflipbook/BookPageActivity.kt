@@ -388,6 +388,9 @@ private val SHELL_PATCHES = listOf(
     //   也按他要求删掉了。撤补丁比留着空转好（零误伤面）。
     "_shell/compat.js" to "版式补丁",
     "_shell/gesture.js" to "触屏手势",
+    // ★ 封面/后壳翻页时门控下一页可见性（方案A）：机制见 _shell/flipgate.js 头部说明。
+    //   只读 window.__pf + DOM，不依赖其它补丁；注入时书脚本已跑完 ⇒ 排哪都行。
+    "_shell/flipgate.js" to "翻页门控",
     "_shell/speed.js" to "翻页速度",
     // ★ 二十一轮：翻页音效。**排最后** —— 它要读 speed.js 挂的 `__shellSpeed`
     //   （靠它区分手动/自动翻页），排在前面会拿不到那两个函数。
