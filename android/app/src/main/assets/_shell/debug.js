@@ -27,9 +27,12 @@
     { k: 'l54',  t: '关舞台暗角' },
     { k: 'l49b', t: '照片底色透明' },
     { k: 'warm', t: '图片预热(重载)' },
-    { k: 'gate', t: '底页门控(重载)' }
+    { k: 'gate', t: '底页门控(重载)' },
+    { k: 'l9',   t: '关木桌纹理' }
   ];
   var NEED_RELOAD = { warm: true, gate: true };
+  // 需要默认开启的层：l9（本版实验——去除书桌背景）。其余默认全关 = 原始 bug 状态。
+  var DEFAULT_ON = { l9: true };
   var KEY = 'flipgate-layers-v1';
 
   function readSaved() {
@@ -48,7 +51,7 @@
   var state = {};
   for (var i = 0; i < LAYERS.length; i++) {
     var k = LAYERS[i].k;
-    state[k] = !!(saved && saved[k]);   // 默认全关 = 原始 bug 状态
+    state[k] = (k in DEFAULT_ON) ? DEFAULT_ON[k] : !!(saved && saved[k]);
   }
 
   // 对外暴露：compat.js / flipgate.js 读它
@@ -63,6 +66,21 @@
     }
   }
   applyFlags();
+
+  // L9 关木桌纹理：把 layout.js 注入的 html/body 五层木纹背景压成纯平灰色。
+  // 目的是验证「米色卡片」是不是木桌纹理/渐变造成的（佘先生：去除书桌背景试试）。
+  (function deskKillStyle() {
+    var st = document.createElement('style');
+    st.id = 'lg-desk-kill';
+    st.textContent = [
+      'html[data-lg-l9="on"],',
+      'html[data-lg-l9="on"] body {',
+      '  background: #c9c9c4 !important;',
+      '  background-blend-mode: normal !important;',
+      '}'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(st);
+  })();
 
   function buildPanel() {
     var btn = document.createElement('div');
