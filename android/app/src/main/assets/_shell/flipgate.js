@@ -39,6 +39,11 @@
 (function () {
   'use strict';
 
+  if (!(window.__lg && window.__lg.gate)) {
+    try { console.log('[flipgate] 分层开关：底页门控关闭'); } catch (e) { /* 忽略 */ }
+    return;
+  }
+
   var TAG = '[flipgate]';
   function log(m) { try { console.log(TAG + ' ' + m); } catch (e) { /* 忽略 */ } }
 

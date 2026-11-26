@@ -379,6 +379,9 @@ private val SHELL_PATCHES = listOf(
     //   它把封面文字的 `font-size` 从失效的 `cqw` 换算成 px 并写内联样式。
     //   排最前 = 后面几个补丁（layout/compat/gesture/speed）动 DOM 时它已经在盯了。
     //   ⚠ 它自带版本闸门：新内核（认 `cqw`）自己什么都不做 ⇒ 零行为变化。
+    // ★ 方案F分层测试：debug.js 必须排最前——它建 window.__lg 分层开关并在 <html>
+    //   上打 data-lg-* 标记，compat.js / flipgate.js 读它们决定各层是否生效。
+    "_shell/debug.js" to "分层调试开关",
     "_shell/cqwfix.js" to "cqw 兜底换算",
     "_shell/layout.js" to "控制条布局",
     // ★ R40 原计划的 `_shell/guidetext.js`（教学画册说明页恢复 colophon + cqw 换算）
