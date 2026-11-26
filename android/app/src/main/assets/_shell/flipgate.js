@@ -5,17 +5,19 @@
  * 【第 1 层】翻动期间整藏底页（已真机验证机制生效，但后半程该露出的
  *   照片页也被藏掉，用户反馈"翻页时图片无法正常显示"）——保留其机制。
  *
- * 【第 2 层 · 本文件当前实现】按翻动页真实角度做渐进露出：
+ * 【第 2 层 · 已真机否决】按翻动页角度做"外侧条带露出"——条带留的恰好是
+ *   封面轮廓之外**露出的那条**（W·c → W），等于把"米色卡片"原样放行，
+ *   用户反馈"原问题还是存在，没有丝毫改善"（符合几何预期：可见区域没变）。
+ *
+ * 【第 3 层 · 本文件当前实现】按翻动页真实角度做二相门控：
  *   · 翻动页角度 θ 直接解析自库每帧写给翻动页元素的 transform rotateY()
  *     （就是库渲染用的同一个数，零猜测）；
- *   · 前半程（|θ| ≥ 90°，翻动页还在本侧、投影宽度 = W·|cosθ|）：
- *     底页只露出外侧条带，条宽 = W·(1-|cosθ|)，随翻动从 0 渐宽到整页；
- *   · 后半程（|θ| < 90°，翻动页已翻到对侧）：底页整页放行（物理上已完全露出）。
- *   两个分支在 |θ|=90° 处都等于整页，无缝衔接，没有"整块弹出"；
- *   · 翻封面（front）条带从外缘向书脊生长；翻封底（back）镜像，从书脊向外缘生长。
- *
- * 【第 3 层 · 后续可选】拐角拖拽的对角折线（库 getBottomClipArea 的多边形），
- *   在第 2 层验证通过后再决定是否叠加。
+ *   · 前半程（|θ| ≥ 90°，翻动页还在本侧）：底页**整页藏起**（inset 零宽）。
+ *     下一页绝不越过封面/封底的轮廓提前出现在木桌背景上；
+ *   · 后半程（|θ| < 90°，翻动页已翻过书脊到对侧）：底页整页放行，
+ *     此时下一页物理上已完全露出（右槽上方已无任何遮挡），画面无缝衔接。
+ *   · 只接管"硬翻页"（cssText 带 rotateY 的 z15）；软翻页（对角折线）
+ *     由库自己的 clip-path 多边形画，一律不碰。
  *
  * 机制（第 1 层已验证有效，沿用）：
  *   库每帧用 style.cssText 整体覆写底页（写死 clip-path:none），
@@ -102,8 +104,8 @@
   }
 
   /**
-   * 计算底页该露出的条带多边形（底页元素局部坐标）。
-   * 找不到翻动页时返回 HIDE_ALL（宁可藏起，绝不放整块）。
+   * 计算底页裁剪（底页元素局部坐标，不必关心是左槽还是右槽）。
+   * 找不到硬翻动页时返回 null（软翻页等，不接管，由库自己画）。
    */
   function stripPolygon() {
     if (!bottomEl) { return null; }
@@ -112,32 +114,17 @@
     var th = parseRotateY(fl);
     if (th === null) { return null; }
     var abs = Math.abs(th);
-    var r = bottomEl.getBoundingClientRect();
-    var W = r.width;
-    var H = r.height;
-    if (!(W > 0 && H > 0)) { return null; }
-    // 后半程：翻动页已翻到对侧，底页物理上完全露出 → 整页放行
+    // 后半程：翻动页已翻过书脊到对侧，底页物理上已完全露出 → 整页放行
     if (abs < 90) { return 'none'; }
-    var c = Math.abs(Math.cos(th * Math.PI / 180));
-    var x = W * c;   // 前半程：翻动页投影边界（未露出部分宽度）
-    var pts;
-    if (armedEdge === 'back') {
-      // 翻封底：条带从书脊向外缘生长（局部 x 从 0 到 W·(1-c)）
-      var w1 = W * (1 - c);
-      pts = [0, 0, w1, 0, w1, H, 0, H];
-    } else {
-      // 翻封面：条带从外缘向书脊生长（局部 x 从 W·c 到 W）
-      pts = [x, 0, W, 0, W, H, x, H];
-    }
-    return 'polygon(' + pts[0] + 'px ' + pts[1] + 'px, ' + pts[2] + 'px ' + pts[3] + 'px, ' +
-      pts[4] + 'px ' + pts[5] + 'px, ' + pts[6] + 'px ' + pts[7] + 'px)';
+    // 前半程：翻动页还在本侧，下一页不许越过封面轮廓提前出现 → 整页藏起
+    return 'inset(0 100% 0 0)';
   }
 
   /** 把裁剪写回底页（带 !important；值没变就不写，防止观察器自触发死循环）。 */
   function applyStrip() {
     if (!bottomEl) { return; }
     var poly = stripPolygon();
-    if (poly === null) { poly = 'polygon(0 0, 0 0, 0 0)'; }   // 兜底：算不出就整藏
+    if (poly === null) { poly = 'inset(0 100% 0 0)'; }   // 兜底：算不出就整藏，绝不放整块
     var cur = bottomEl.style.getPropertyValue('clip-path');
     if (cur === poly) { return; }
     bottomEl.style.setProperty('clip-path', poly, 'important');
@@ -175,6 +162,8 @@
   function gate() {
     try {
       if (!armed || bottomEl) { return; }
+      var fl = findFlippingEl();
+      if (!fl) { return; }   // 软翻页（对角折线）不接管，交回库自己的多边形
       var vis = visibleItems();
       if (vis.length < 2) { return; }
       var sorted = vis.slice().sort(function (a, b) { return parseZ(b) - parseZ(a); });
@@ -187,7 +176,7 @@
         try { applyStrip(); } catch (e) { /* 忽略 */ }
       });
       observer.observe(bottomEl, { attributes: true, attributeFilter: ['style'] });
-      log('底页挂上渐进裁剪（z ' + parseZ(bottomEl) + '，edge=' + armedEdge + '）');
+      log('底页挂上门控裁剪（z ' + parseZ(bottomEl) + '，edge=' + armedEdge + '）');
       rafId = requestAnimationFrame(tick);
     } catch (e) {
       release('异常');
@@ -219,8 +208,8 @@
       var w = window;
       if (w.__pf && w.__pf.on) {
         w.__pf.on('changeState', function (ev) { onStateChange(ev && ev.data); });
-        w.__flipgateF2 = true;   // 供 CDP 验证方案 F 第 2 层是否已加载
-        log('已挂上 changeState（方案 F 第 2 层）');
+        w.__flipgateF3 = true;   // 供 CDP 验证方案 F 第 3 层是否已加载
+        log('已挂上 changeState（方案 F 第 3 层）');
         return;
       }
       setTimeout(arm, 100);
