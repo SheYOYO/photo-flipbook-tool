@@ -68,3 +68,9 @@ cd android
 ## 已知问题
 
 见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
+
+## 专题复盘
+
+- [封面翻动「米色卡片」提前出现 —— 根因复盘与修复](docs/COVER_FLIP_GHOST_CARD.md)
+  （`0.4.0-m4n`）：`.book-rig` 三层 `box-shadow` 与「已翻开」门控时序错位，
+  含症状解剖、十四轮排除清单、复测清单与经验教训。
