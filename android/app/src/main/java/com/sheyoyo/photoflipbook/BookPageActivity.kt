@@ -375,17 +375,20 @@ private val DeskLow = Color(0xFFB1895A)
 private fun deskBrush(): Brush = Brush.verticalGradient(listOf(DeskTop, DeskMid, DeskLow))
 
 private val SHELL_PATCHES = listOf(
-    // ★ 方案G「桌面对齐」（0.4.0-m4m）：把壳砍到与电脑端 preview.html **完全一致**——
-    //   电脑端只挂 cqwfix + compat 这两个补丁（见 _engine/preview.html 的 <script> 引用）。
-    //   目的：同样一本书 + 同样的壳，看安卓端封面翻动的「米色卡片」还在不在。
-    //   · 还在   ⇒ 病灶在共享栈（书运行时 + compat 的老内核补丁），往 compat 里二分；
-    //   · 不在   ⇒ 病灶在安卓独有补丁（layout/gesture/speed/sfx/flipgate/debug），逐个加回二分。
-    //   ⚠ 本版不挂 layout.js ⇒ 没有木桌与控制条（观感 = 电脑端白底），属预期，不影响翻页测试。
-    //   ⚠ compat.js 自带版本闸门：新内核直接 return；老内核照常打版式补丁（书必须靠它才
-    //     不成竖版小书）。debug.js 不在 ⇒ 无 data-lg-* 标记 ⇒ compat 里被门控的
-    //     R47-R54 规则**全部关闭**（= m4k 全关态），只留 apply/edge-translate 等基础补丁。
+    // ★★★ m4n（2026-12-01）：**根因已定位并修复** ——「米色卡片 / 矩形」= layout.js 给
+    //   `.book-rig`（正好是跨页摊开大小）挂的三层 box-shadow，在翻封面第一帧就被
+    //   `shell-opened` 打开、瞬间绕整个跨页矩形画一圈（阴影即时绘制、照片要解码）。
+    //   修法在 layout.js：翻动期间挂 `html.shell-flipping` 把书影压成 none，落定后淡回。
+    //   ⇒ 壳恢复到完整功能集（比 m4m 多了 layout/gesture/speed/sfx），
+    //     但**不再挂 flipgate.js**（方案 A~F 的失败实验，已由根因修复取代）与 debug.js。
+    //   ⚠ 顺序要紧：layout.js 必须排在 speed.js 之前 —— 它建的 `.status` 是 speed.js
+    //     插控件的容器，反了那颗下拉不会出现（且不报错）。
     "_shell/cqwfix.js" to "cqw 兜底换算",
+    "_shell/layout.js" to "控制条布局",
     "_shell/compat.js" to "版式补丁",
+    "_shell/gesture.js" to "触屏手势",
+    "_shell/speed.js" to "翻页速度",
+    "_shell/sfx.js" to "翻页音效",
 )
 
 @SuppressLint("SetJavaScriptEnabled")

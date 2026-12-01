@@ -11,9 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 11
+        versionCode 12
         // ★ 0.4.0-m4j = 方案F第3层（前半程整藏底页、后半程整页放行的二相门控）测试包
-        versionName "0.4.0-m4m"
+        versionName "0.4.0-m4n"
     }
 
     buildTypes {
