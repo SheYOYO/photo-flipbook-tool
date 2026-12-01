@@ -1112,6 +1112,34 @@
     'html:not(.shell-opened) .room .book-rig,',
     'html:not(.shell-opened) .stage .book-rig {',
     '  box-shadow: none !important;',
+    '}',
+
+    /* ★★★ m4n（2026-12-01）：**翻动中关掉「书的投影」—— 米色卡片/矩形的真身**。
+     *
+     * 病灶（佘先生十四轮的「一个矩形、和画册摊开的大小相同、翻封面时瞬间出现在背景上」）：
+     *   上面 ③ 给 `.book-rig` 挂了三层 box-shadow。而 `.book-rig` 的盒子 =
+     *   **整个跨页矩形（摊开大小）**，与"当前实际露出几页"无关。
+     *   `syncOpened()` 的判据是「同屏 ≥2 个 .art-page」，而翻页库**翻动第一帧
+     *   就把下一跨页的两页整张摆好**（compat.js R47 实测记录）⇒ 掀开封面的一瞬间
+     *   `shell-opened` 就挂上 ⇒ 三层阴影**立刻**绕整个跨页矩形画一圈。
+     *   box-shadow 是纯绘制、不需要解码 ⇒ **瞬间出现**；而照片位图要解码+光栅化
+     *   ⇒「矩形先到、图片后到」，正是他的原话。
+     *   ⚠ 之前 R48 关的是 `.book` 的 `filter:drop-shadow`、R49 关的是库的
+     *     `.stf__hardShadow`、R50 书脊伪元素、R54 舞台暗角 —— **没有一层是这条
+     *     `.book-rig` 的 box-shadow**，所以 m4k 八层全开也毫无变化。
+     *   ⚠ m4m（把 layout.js 整个摘掉）卡片消失 ⇒ 病灶确实在 layout.js 注入的视觉层里。
+     *
+     * 修法：翻动期间（封面/封底硬翻，style 里带 rotateY）给 <html> 挂
+     *   `shell-flipping`，把这一圈投影压成 none；落定 120ms 后再淡回。
+     *   · 静止翻开态：投影一个字不变（只是"晚 120ms 到"）⇒ 观感零代价
+     *   · box-shadow 可过渡 ⇒ 220ms 柔和淡入，不是硬闪
+     *   ⚠ 只关**外层书影**；不动图片、不动页面、不动书。 */
+    'html.shell-flipping .room .book-rig,',
+    'html.shell-flipping .stage .book-rig {',
+    '  box-shadow: none !important;',
+    '}',
+    '@media (prefers-reduced-motion: no-preference) {',
+    '  .room .book-rig, .stage .book-rig { transition: box-shadow 220ms ease; }',
     '}'
   ].join('\n');
 
@@ -1317,6 +1345,47 @@
       try { syncOpened(); } catch (e) { /* 忽略 */ }
     }, 400);
   }
+
+  /* ★★★ m4n（2026-12-01）：翻动中给 <html> 挂 `shell-flipping`
+   *   —— CSS 用它把 `.book-rig` 那圈「书的投影」压成 none（见样式段 ③ 后面的说明）。
+   *
+   * 判据与 compat.js 的 isFlipping 同口径：封面/封底是**硬页**，库每帧往它们的
+   * style 里写 `transform: … rotateY(Ndeg)`（drawHard）；静止态的 simpleDraw 不带
+   * rotateY ⇒ 不会误判。翻**内页**时首/末页不变 ⇒ 不触发 ⇒ 内页翻动的投影一个字不动。
+   *
+   * ⚠ 为什么 60ms 轮询：760ms 的翻页约 12 次采样，足够在**第二帧**就挂上标记；
+   *   只读两个 getAttribute，开销可忽略（与 compat.js 的 60ms 同频，同一台机器实测扛得住）。
+   * ⚠ 撤的时候要连续 2 次（120ms）判定"不在翻动"，避开库在收尾那一两帧的抖动。 */
+  var flipQuietN = 0;
+  function isCoverFlipping() {
+    try {
+      var book = document.getElementById('book');
+      if (!book) { return false; }
+      var arts = book.querySelectorAll('article');
+      if (!arts.length) { return false; }
+      var a = arts[0].getAttribute('style') || '';
+      var b = arts[arts.length - 1].getAttribute('style') || '';
+      return a.indexOf('rotateY') >= 0 || b.indexOf('rotateY') >= 0;
+    } catch (e) { return false; }
+  }
+  function syncFlipping() {
+    try {
+      var root = document.documentElement;
+      if (isCoverFlipping()) {
+        flipQuietN = 0;
+        if (!root.classList.contains('shell-flipping')) {
+          root.classList.add('shell-flipping');
+        }
+      } else if (root.classList.contains('shell-flipping')) {
+        flipQuietN++;
+        if (flipQuietN >= 2) {
+          root.classList.remove('shell-flipping');
+          flipQuietN = 0;
+        }
+      }
+    } catch (e) { /* 忽略，不影响看书 */ }
+  }
+  setInterval(syncFlipping, 60);
 
   // -------------------------------------------------------------------------
   // ★★ 2026-10-02：接管右下角那颗「收起条 / 显示条」开关

@@ -228,7 +228,7 @@
       '@media (prefers-reduced-motion: no-preference) {',
       '  /* 拖拽期间 flipbook.js 会给 .book 加 data-dragging 把过渡关掉；',
       '     这里连同 transform 一起钉住，保证书是**滑**到位而不是瞬移。 */',
-      '  .book[data-layout="landscape"][data-wb-open] {',
+      '  html[data-lg-l47="on"] .book[data-layout="landscape"][data-wb-open] {',
       '    transform: translateX(0) !important;',
       '    transition: transform 760ms ease, filter 240ms ease !important;',
       '  }',
@@ -241,7 +241,7 @@
       '   rotateY 从书脊往外展开 340ms 才到，观感就是「矩形先出现、图片后到」。',
       '   修法：data-wb-open 期间把书影关掉（filter:none），翻完撤掉属性让影子',
       '   240ms 淡回。静止态观感零变化；不碰透明度、不隐藏任何图片。 */',
-      '.book[data-layout="landscape"][data-wb-open] { filter: none !important; }',
+      'html[data-lg-l48="on"] .book[data-layout="landscape"][data-wb-open] { filter: none !important; }',
       '/* ★★★ R49（2026-10-18）：翻动中藏掉**库给硬页画的两层阴影**。',
       '   佘先生最终澄清：「就是那个**背景和图片的边缘线**…**两边都有**…',
       '   图片还没有归位时，就先划出一个线，线的位置到两个图片的轮廓」。',
@@ -256,8 +256,8 @@
       '   ⚠ 前几轮逐层剥全漏了这两层（R59 只剥了 img/plate/book-page/',
       '     fold-shade；R35 当时测的是书外木桌，而这两层在书内）。',
       '   修法：翻动中 display:none，翻完由库自己恢复。不碰图片、不碰透明度。 */',
-      '.book[data-layout="landscape"][data-wb-open] .stf__hardShadow,',
-      '.book[data-layout="landscape"][data-wb-open] .stf__hardInnerShadow { display: none !important; }',
+      'html[data-lg-l49="on"] .book[data-layout="landscape"][data-wb-open] .stf__hardShadow,',
+      'html[data-lg-l49="on"] .book[data-layout="landscape"][data-wb-open] .stf__hardInnerShadow { display: none !important; }',
       '/* ★★★ R50（2026-10-18）：翻动中把**书脊两侧的边缘阴影**淡出。',
       '   佘先生第三轮澄清：「我指的是那个**背景和图片的边缘线**」「**两边都有**」。',
       '   R74 逐层剥（藏掉 img 模拟"图片还没到"，再逐层删装饰，各截一张量化）：',
@@ -277,10 +277,10 @@
       '#book .book-page.--left::after,  #book .book-page.--right::after {',
       '  transition: opacity 220ms ease;',
       '}',
-      '.book[data-layout="landscape"][data-wb-open] .book-page.--left::before,',
-      '.book[data-layout="landscape"][data-wb-open] .book-page.--right::before,',
-      '.book[data-layout="landscape"][data-wb-open] .book-page.--left::after,',
-      '.book[data-layout="landscape"][data-wb-open] .book-page.--right::after {',
+      'html[data-lg-l50="on"] .book[data-layout="landscape"][data-wb-open] .book-page.--left::before,',
+      'html[data-lg-l50="on"] .book[data-layout="landscape"][data-wb-open] .book-page.--right::before,',
+      'html[data-lg-l50="on"] .book[data-layout="landscape"][data-wb-open] .book-page.--left::after,',
+      'html[data-lg-l50="on"] .book[data-layout="landscape"][data-wb-open] .book-page.--right::after {',
       '  opacity: 0 !important;',
       '}',
       '/* ★★★ R54（2026-10-18）：翻动中把**舞台暗角**关掉。',
@@ -296,7 +296,7 @@
       '   翻完立刻恢复 ⇒ **静止态暗角一个字不动**。',
       '   ⚠ .stage/.room 是 #book 的祖先，CSS 无法向上选择 ⇒ 用 <html> 上的属性。',
       '   ⚠ 只动背景渐变，不碰图片、不碰书、不碰透明度值。 */',
-      'html[data-wb-flip] .stage, html[data-wb-flip] .room { background-image: none !important; }'
+      'html[data-lg-l54="on"][data-wb-flip] .stage, html[data-lg-l54="on"][data-wb-flip] .room { background-image: none !important; }'
     ].join('\n');
     (document.head || document.documentElement).appendChild(css);
 
@@ -376,7 +376,7 @@
   (function patchPhotoPageTransparentBg() {
     var st = document.createElement('style');
     st.id = 'compat-photo-bg';
-    st.textContent = '#book article.art-page.photo { background: transparent !important; }';
+    st.textContent = 'html[data-lg-l49b="on"] #book article.art-page.photo { background: transparent !important; }';
     (document.head || document.documentElement).appendChild(st);
   })();
 
@@ -424,6 +424,7 @@
   //      「**不要透明图片啊**…不是让你直接把图片的两侧透明」。这里一个透明度都不碰。
   //   ⚠ 只改壳；**书一个字不改**（不动 assets、不改 index.html）。
   (function patchPageImageWarmup() {
+    if (!(window.__lg && window.__lg.warm)) { return; }   // 分层开关：预热关闭
     var book = document.querySelector('#book') || document.querySelector('.book');
     if (!book) { return; }
     var imgs = book.querySelectorAll('article img');

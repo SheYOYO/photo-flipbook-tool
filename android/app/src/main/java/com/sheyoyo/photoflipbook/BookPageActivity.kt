@@ -375,22 +375,19 @@ private val DeskLow = Color(0xFFB1895A)
 private fun deskBrush(): Brush = Brush.verticalGradient(listOf(DeskTop, DeskMid, DeskLow))
 
 private val SHELL_PATCHES = listOf(
-    // ★ 第九轮②（F140）：`cqwfix` 必须排在**最前面** ——
-    //   它把封面文字的 `font-size` 从失效的 `cqw` 换算成 px 并写内联样式。
-    //   排最前 = 后面几个补丁（layout/compat/gesture/speed）动 DOM 时它已经在盯了。
-    //   ⚠ 它自带版本闸门：新内核（认 `cqw`）自己什么都不做 ⇒ 零行为变化。
+    // ★★★ m4n（2026-12-01）：**根因已定位并修复** ——「米色卡片 / 矩形」= layout.js 给
+    //   `.book-rig`（正好是跨页摊开大小）挂的三层 box-shadow，在翻封面第一帧就被
+    //   `shell-opened` 打开、瞬间绕整个跨页矩形画一圈（阴影即时绘制、照片要解码）。
+    //   修法在 layout.js：翻动期间挂 `html.shell-flipping` 把书影压成 none，落定后淡回。
+    //   ⇒ 壳恢复到完整功能集（比 m4m 多了 layout/gesture/speed/sfx），
+    //     但**不再挂 flipgate.js**（方案 A~F 的失败实验，已由根因修复取代）与 debug.js。
+    //   ⚠ 顺序要紧：layout.js 必须排在 speed.js 之前 —— 它建的 `.status` 是 speed.js
+    //     插控件的容器，反了那颗下拉不会出现（且不报错）。
     "_shell/cqwfix.js" to "cqw 兜底换算",
     "_shell/layout.js" to "控制条布局",
-    // ★ R40 原计划的 `_shell/guidetext.js`（教学画册说明页恢复 colophon + cqw 换算）
-    //   已撤掉 —— 佘先生纠偏：「没让我自己随意加字」「要参照图片上的文字格式」。
-    //   第 4/5 页改成**图片页**（文字烤进 04-04.jpg / 07-07.jpg），文字不再走 HTML
-    //   ⇒ layout.js 藏 colophon 与老内核 cqw 失效这两个坑都碰不到了；版权页那一页
-    //   也按他要求删掉了。撤补丁比留着空转好（零误伤面）。
     "_shell/compat.js" to "版式补丁",
     "_shell/gesture.js" to "触屏手势",
     "_shell/speed.js" to "翻页速度",
-    // ★ 二十一轮：翻页音效。**排最后** —— 它要读 speed.js 挂的 `__shellSpeed`
-    //   （靠它区分手动/自动翻页），排在前面会拿不到那两个函数。
     "_shell/sfx.js" to "翻页音效",
 )
 
