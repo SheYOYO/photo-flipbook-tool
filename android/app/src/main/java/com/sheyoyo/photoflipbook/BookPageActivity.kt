@@ -375,29 +375,17 @@ private val DeskLow = Color(0xFFB1895A)
 private fun deskBrush(): Brush = Brush.verticalGradient(listOf(DeskTop, DeskMid, DeskLow))
 
 private val SHELL_PATCHES = listOf(
-    // ★ 第九轮②（F140）：`cqwfix` 必须排在**最前面** ——
-    //   它把封面文字的 `font-size` 从失效的 `cqw` 换算成 px 并写内联样式。
-    //   排最前 = 后面几个补丁（layout/compat/gesture/speed）动 DOM 时它已经在盯了。
-    //   ⚠ 它自带版本闸门：新内核（认 `cqw`）自己什么都不做 ⇒ 零行为变化。
-    // ★ 方案F分层测试：debug.js 必须排最前——它建 window.__lg 分层开关并在 <html>
-    //   上打 data-lg-* 标记，compat.js / flipgate.js 读它们决定各层是否生效。
-    "_shell/debug.js" to "分层调试开关",
+    // ★ 方案G「桌面对齐」（0.4.0-m4m）：把壳砍到与电脑端 preview.html **完全一致**——
+    //   电脑端只挂 cqwfix + compat 这两个补丁（见 _engine/preview.html 的 <script> 引用）。
+    //   目的：同样一本书 + 同样的壳，看安卓端封面翻动的「米色卡片」还在不在。
+    //   · 还在   ⇒ 病灶在共享栈（书运行时 + compat 的老内核补丁），往 compat 里二分；
+    //   · 不在   ⇒ 病灶在安卓独有补丁（layout/gesture/speed/sfx/flipgate/debug），逐个加回二分。
+    //   ⚠ 本版不挂 layout.js ⇒ 没有木桌与控制条（观感 = 电脑端白底），属预期，不影响翻页测试。
+    //   ⚠ compat.js 自带版本闸门：新内核直接 return；老内核照常打版式补丁（书必须靠它才
+    //     不成竖版小书）。debug.js 不在 ⇒ 无 data-lg-* 标记 ⇒ compat 里被门控的
+    //     R47-R54 规则**全部关闭**（= m4k 全关态），只留 apply/edge-translate 等基础补丁。
     "_shell/cqwfix.js" to "cqw 兜底换算",
-    "_shell/layout.js" to "控制条布局",
-    // ★ R40 原计划的 `_shell/guidetext.js`（教学画册说明页恢复 colophon + cqw 换算）
-    //   已撤掉 —— 佘先生纠偏：「没让我自己随意加字」「要参照图片上的文字格式」。
-    //   第 4/5 页改成**图片页**（文字烤进 04-04.jpg / 07-07.jpg），文字不再走 HTML
-    //   ⇒ layout.js 藏 colophon 与老内核 cqw 失效这两个坑都碰不到了；版权页那一页
-    //   也按他要求删掉了。撤补丁比留着空转好（零误伤面）。
     "_shell/compat.js" to "版式补丁",
-    "_shell/gesture.js" to "触屏手势",
-    // ★ 封面/后壳翻页时门控下一页可见性（方案A）：机制见 _shell/flipgate.js 头部说明。
-    //   只读 window.__pf + DOM，不依赖其它补丁；注入时书脚本已跑完 ⇒ 排哪都行。
-    "_shell/flipgate.js" to "翻页门控",
-    "_shell/speed.js" to "翻页速度",
-    // ★ 二十一轮：翻页音效。**排最后** —— 它要读 speed.js 挂的 `__shellSpeed`
-    //   （靠它区分手动/自动翻页），排在前面会拿不到那两个函数。
-    "_shell/sfx.js" to "翻页音效",
 )
 
 @SuppressLint("SetJavaScriptEnabled")
