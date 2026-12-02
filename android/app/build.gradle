@@ -11,9 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 17
-        // ★ 0.4.0-m4s = 逐张取景（补：setCrops 兼容字符串入参，Kotlin 侧才能真正调到）
-        versionName "0.4.0-m4s"
+        versionCode 20
+        // ★ 0.4.0-m4v = 取景手感重做 + 偏移符号修正 + mipmap 降采样（治掉帧）
+        versionName "0.4.0-m4v"
     }
 
     buildTypes {

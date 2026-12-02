@@ -929,7 +929,7 @@ private fun BookCard(
 private fun rememberCover(ctx: Context, b: Book): ImageBitmap? {
     val rel = b.coverKey
     val key = "shelf:${b.key}:" + (rel ?: "-")
-    var bmp by remember(key) { mutableStateOf(Thumbs.peek(key)?.asImageBitmap()) }
+    var bmp by remember(key) { mutableStateOf(Thumbs.peek(key, 220)?.asImageBitmap()) }
     LaunchedEffect(key) {
         if (bmp != null || rel.isNullOrBlank()) { return@LaunchedEffect }
         val got = withContext(Dispatchers.IO) {
