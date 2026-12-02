@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -103,6 +104,19 @@ fun CropEditor(
     var boxW by remember { mutableStateOf(0f) }
     var boxH by remember { mutableStateOf(0f) }
 
+    /**
+     * ★ m4w：**进入后的 400ms 静默期**。
+     *
+     * 真机复现到一次「刚打开取景器、手指还没动，x 就从草稿里的 42% 变成了 38%」——
+     * 原因是「点照片卡」那一下和「取景层出现」在同一帧抢指针：down 落在旧布局，
+     * up 落在刚挂上来的 Canvas 上，`detectTransformGestures` 把它算成了一次拖动。
+     * 加个静默期，宁可让第一下拖动延迟 0.4 秒也不要把用户存的取景改掉。
+     */
+    var armAt by remember(image) { mutableStateOf(0L) }
+    LaunchedEffect(image) {
+        armAt = android.os.SystemClock.uptimeMillis() + 400
+    }
+
     Canvas(
         modifier
             .background(backdrop)
@@ -110,10 +124,11 @@ fun CropEditor(
                 boxW = it.width.toFloat()
                 boxH = it.height.toFloat()
             }
-            // ① 拖动 / 捏合
-            .pointerInput(image, boxW, boxH) {
+            // ① 拖动 / 捏合（armAt 进 key ⇒ 静默期结束时重建一次，拿到新值）
+            .pointerInput(image, boxW, boxH, armAt) {
                 if (image == null || boxW < 1f || boxH < 1f) return@pointerInput
                 detectTransformGestures { _, pan, zoom, _ ->
+                    if (android.os.SystemClock.uptimeMillis() < armAt) return@detectTransformGestures
                     // ★ 同一帧内读-改-写 live：不需要等父层回传，跟手是 1:1
                     val c = live.value
                     val iw = image.width.toFloat()
@@ -249,52 +264,58 @@ fun CropOverlay(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xF21A1A18))) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
-            // ── 顶栏：这是第几张 + 手势说明 + 退出
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("第 $index 张 · 取景", color = Color.White, fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium, modifier = Modifier.testTag("crop-title"))
-                Spacer(Modifier.width(10.dp))
-                Text("单指挪动 · 双指缩放 · 双击复位",
-                    color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                Spacer(Modifier.weight(1f))
-                Text("✕", color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp,
-                    modifier = Modifier.clickable {
-                        // 关掉 = 保留已调好的（用户直觉：调完就那样）
-                        onCommit(live.value, false); onClose()
-                    }.padding(horizontal = 8.dp).testTag("crop-close"))
-            }
-            // ── 中间：0.8 比例 = 成品书页的比例（所见即所得的前提）
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center) {
-                Box(Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(4.dp))) {
-                    CropEditor(image = img, live = live, modifier = Modifier.fillMaxSize())
-                    if (img == null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("这张图读不出来（可能是云盘里已被删）",
-                                color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                        }
+    Box(Modifier.fillMaxSize().background(Color(0xF21A1A18)).testTag("crop-root")) {
+        // ══ 图：**在整个预览界面的正中**，按高度撑满（比例 0.8 = 成品书页）══
+        // ★ m4z：改成"图先居中，操作列浮上去"。
+        //   之前是「左列占位 + 图在剩余空间居中」—— 图实际被推到右半边，
+        //   视觉上不在中间，而且白白少了一截宽度。
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(0.8f)
+                    .clip(RoundedCornerShape(4.dp))
+            ) {
+                CropEditor(image = img, live = live, modifier = Modifier.fillMaxSize())
+                if (img == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("这张图读不出来（可能是云盘里已被删）",
+                            color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     }
                 }
             }
-            // ── 底栏：读数 / 复位 / 应用到全部 / 完成
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${readout.x.toInt()}% · ${readout.y.toInt()}% · ${"%.1f".format(readout.z)}×",
-                    color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
-                    modifier = Modifier.testTag("crop-readout"))
-                Spacer(Modifier.weight(1f))
-                CropBtn("复位", false, "crop-reset") {
-                    live.value = DraftStore.Draft.CoverPhoto(50f, 46f, 1f)
-                }
-                Spacer(Modifier.width(6.dp))
-                CropBtn("应用到全部", false, "crop-all") {
-                    onCommit(live.value, true); onClose()
-                }
-                Spacer(Modifier.width(6.dp))
-                CropBtn("完成", true, "crop-done") {
+        }
+        // ══ 操作列：**浮在预览区最左边缘**，落在图外的空白里（图居中后两侧各留一截）
+        // ★ m4z：宽度压到 52dp —— 正好塞进左侧空白，既不动布局也不压图。
+        //   同时按用户要求**去掉所有解释文字**（手势说明、副标题一行不留），
+        //   只保留「第几张 / 三个读数 / 复位 / 完成 / ✕」。
+        Column(
+            Modifier
+                .align(Alignment.CenterStart)
+                .width(52.dp)
+                .fillMaxHeight()
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("✕", color = Color.White.copy(alpha = 0.55f), fontSize = 15.sp,
+                modifier = Modifier.clickable {
                     onCommit(live.value, false); onClose()
-                }
+                }.padding(6.dp).testTag("crop-close"))
+            Text("$index", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp,
+                modifier = Modifier.padding(top = 2.dp).testTag("crop-title"))
+            Spacer(Modifier.weight(1f))
+            Text("${readout.x.toInt()}%", color = Color.White.copy(alpha = 0.7f),
+                fontSize = 11.sp, modifier = Modifier.testTag("crop-readout"))
+            Text("${readout.y.toInt()}%", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+            Text("${"%.1f".format(readout.z)}×", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            // 复位：比「完成」小一倍（36×26dp vs 44×40dp）——它是次要动作，用户明确要求小
+            CropBtn("复位", false, "crop-reset", Modifier.width(36.dp).height(26.dp), fontSize = 9) {
+                live.value = DraftStore.Draft.CoverPhoto(50f, 46f, 1f)
+            }
+            Spacer(Modifier.height(6.dp))
+            CropBtn("完成", true, "crop-done", Modifier.width(44.dp).height(40.dp), fontSize = 10) {
+                onCommit(live.value, false); onClose()
             }
         }
     }
@@ -307,17 +328,27 @@ fun CropOverlay(
  * 顺手把"深色底上的浅色胶囊"这个观感固定在取景层里，不牵扯工作台的主题。
  */
 @Composable
-private fun CropBtn(text: String, primary: Boolean, tag: String, onClick: () -> Unit) {
-    Text(
-        text,
-        color = if (primary) Color(0xFF1A1A18) else Color.White,
-        fontSize = 12.sp,
-        fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (primary) Color(0xFFF3E7C4) else Color.White.copy(alpha = 0.14f))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-            .testTag(tag),
-    )
+private fun CropBtn(
+    text: String,
+    primary: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    fontSize: Int = 12,
+    onClick: () -> Unit,
+) {
+    Box(modifier
+        .clip(RoundedCornerShape(16.dp))
+        .background(if (primary) Color(0xFFF3E7C4) else Color.White.copy(alpha = 0.14f))
+        .clickable { onClick() }
+        .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (primary) Color(0xFF1A1A18) else Color.White,
+            fontSize = fontSize.sp,
+            fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
+    }
 }

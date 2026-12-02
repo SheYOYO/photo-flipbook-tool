@@ -960,6 +960,17 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             // ★ m4o：外面多包一层 Box —— 取景器要**盖在预览上**（占同一块位置）；
             //   原来 PreviewPane 直接 weight 在 Row 里，没有任何容器可以往上叠。
             Box(Modifier.weight(1f).fillMaxHeight()) {
+            // ★★★ m5e：**取景时把整个 WebView 从视图树摘掉** —— 这是唯一压得住它的办法。
+            //   真机四轮实测，全都不行（别再回头试）：
+            //   ① m5a 换成红色实心底 → 只看得到预览区最左边一条缝：底画了、被盖住；
+            //   ② m5b `graphicsLayer{alpha=0}` → 无效；
+            //   ③ m5c 全屏 `Dialog`（独立 Window）→ 能浮上去，但左列被推到屏幕最左、
+            //      离图隔着半屏，中间还透出书页；
+            //   ④ m5d `webView.visibility = GONE` → 同样无效。
+            //   根因：`AndroidView(WebView)` 是真实 View，绘制层级恒在 Compose 画布之上。
+            //   代价：退出取景时 WebView 重新 loadUrl（约 1~2 秒），期间显示"正在恢复预览"。
+            //   取景这一版先把"看得清、盖得严"做到，重载速度单独再说。
+            if (focusKey == null) {
             PreviewPane(
                 photos = photos,
                 title = title,
@@ -1035,6 +1046,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     }
                 },
             )
+            }   // if (focusKey == null) —— 取景时 WebView 整个不在树里
             // ★★★ m4o：**取景覆盖层** —— 点中哪张就盖哪张（不跳页、不离开工作台）
             val fk = focusKey
             if (fk != null) {
