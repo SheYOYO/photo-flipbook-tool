@@ -287,6 +287,17 @@ private fun WorkbenchScreen(
     var draftHit by remember { mutableStateOf(0) }
     /** ★ R30b：草稿里的**封面照片取景**（序号 1 那张）—— 进 payload + 回来时快路推。 */
     var draftCoverPhoto by remember { mutableStateOf<DraftStore.Draft.CoverPhoto?>(null) }
+    /**
+     * ★ m4o（2026-12-02）：**逐张取景** —— 照片 key → {x,y,z}（内页每张各一份）。
+     * 空 = 一张都没调过 ⇒ 出书时一条样式都不写（成品与从前逐字节一致）。
+     */
+    val draftCrops = remember { mutableStateMapOf<String, DraftStore.Draft.CoverPhoto>() }
+    /**
+     * ★ m4o：**当前正在取景的那一张**（null = 没在取景）。
+     * 非 null 时预览区上盖一层 [CropEditor]，把这张图按成品页比例单独显示出来。
+     * ⚠ 只影响"正在调"的这一刻；离开（点另一张/再点一次/点完成）后预览照旧是整本书。
+     */
+    var focusKey by remember { mutableStateOf<String?>(null) }
     remember {
         val d = DraftStore.load(ctx)
         if (d != null) {
@@ -298,6 +309,7 @@ private fun WorkbenchScreen(
             cover.putAll(d.cover)
             coverExtras = countExtras(cover)      // ★ 第六轮：文字框数量跟着草稿回来
             draftCoverPhoto = d.coverPhoto        // ★ R30b
+            draftCrops.putAll(d.crops)            // ★ m4o：逐张取景一起回来
             // 把档位/位置贴回对应的照片（照片不在了就跳过 —— 照片被清掉/换了一批）
             var n = 0
             d.perPhoto.forEach { (key, e) ->
@@ -354,10 +366,13 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             //   只改了书名、档位和样式都没动的话（edits/cover 都空），旧判据会把草稿
             //   直接 `clear` ⇒ **用户改的书名一退出就没了**（真缺陷，本轮补上）。
             val textDefault = isDefaultText(title, subtitle)
-            if (edits.isEmpty() && cover.isEmpty() && textDefault && footText.isBlank()) {
+            // ★ m4o：判据也要算上逐张取景 —— 只调过取景的草稿不能被当成"空"清掉
+            val cropsDefault = draftCrops.values.all { it.isDefault }
+            if (edits.isEmpty() && cover.isEmpty() && textDefault && footText.isBlank() && cropsDefault) {
                 DraftStore.clear(ctx)
             } else {
-                DraftStore.save(ctx, title, subtitle, photos.map { it.key }, edits, cover, footText)
+                DraftStore.save(ctx, title, subtitle, photos.map { it.key }, edits, cover, footText,
+                    draftCoverPhoto, draftCrops)
             }
         }
     }
@@ -888,6 +903,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                                 // 拖完顺序变了 ⇒ 存草稿（直接存，不用防抖：
                                 //   拖拽换位是低频动作，拖一下存一次无所谓）
                                 onReordered = { DraftStore.saveNow(ctx, photos, title, subtitle, cover, footText) },
+                                onFocus = { focusKey = it },
                             )
                         }
                     }
@@ -941,6 +957,9 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
             }
             // ★ 跨页预览：真书页，由四颗引擎在 WebView 里算出来（M4b）
+            // ★ m4o：外面多包一层 Box —— 取景器要**盖在预览上**（占同一块位置）；
+            //   原来 PreviewPane 直接 weight 在 Row 里，没有任何容器可以往上叠。
+            Box(Modifier.weight(1f).fillMaxHeight()) {
             PreviewPane(
                 photos = photos,
                 title = title,
@@ -949,8 +968,9 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                 // ★ R30b：封面照片取景跟着草稿走（冷启动/重算时进 payload；
                 //   从封面编辑页回来时另有一次快路推送，见 coverEdit 回调）
                 coverPhoto = draftCoverPhoto,
+                crops = draftCrops,
                 controller = preview,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.fillMaxSize(),
                 onPlan = { json -> handlePlan(json, act) },
                 onProgress = { text -> busy = text },
                 /**
@@ -1015,6 +1035,35 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     }
                 },
             )
+            // ★★★ m4o：**取景覆盖层** —— 点中哪张就盖哪张（不跳页、不离开工作台）
+            val fk = focusKey
+            if (fk != null) {
+                val fi = photos.indexOfFirst { it.key == fk }
+                if (fi >= 0) CropOverlay(
+                    photo = photos[fi],
+                    index = fi + 1,
+                    initial = draftCrops[fk] ?: DraftStore.Draft.CoverPhoto(50f, 46f, 1f),
+                    onCommit = { c, all ->
+                        val jo = JSONObject()
+                        val one = JSONObject().apply {
+                            put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("z", c.z.toDouble())
+                        }
+                        if (all) {
+                            photos.forEach { p -> draftCrops[p.key] = c; jo.put(p.key, one) }
+                        } else {
+                            draftCrops[fk] = c
+                            jo.put(fk, one)
+                        }
+                        // ★ 走快路：只改这几张的取景（不重画整本 ⇒ 不重新解码照片、不闪）
+                        preview.setCrops(jo.toString())
+                        saveDraftSoon()
+                        tip = if (all) "取景已套到全部 ${photos.size} 张"
+                              else "第 ${fi + 1} 张的取景记住了"
+                    },
+                    onClose = { focusKey = null },
+                )
+            }
+            }   // Box(预览 + 取景)
         }
 
         // ★★★ 第十五轮（2026-10-09）：这里的**底部抽屉（156dp）已撤**。
@@ -1083,6 +1132,11 @@ private fun PhotoGrid(
      *   `.value` 才拿得到 —— 我为这个连编错三次。
      */
     onReordered: () -> Unit,
+    /**
+     * ★ m4o：点某张照片 ⇒ 进它的取景（null = 退出取景）。
+     * 用回调而不是直接在网格里改状态：网格拿不到 WorkbenchScreen 的 `focusKey`。
+     */
+    onFocus: (String?) -> Unit,
 ) {
     val ctx = LocalContext.current
     val cols = 3
@@ -1185,6 +1239,10 @@ private fun PhotoGrid(
                         }
                         .clickable {
                             if (isSel) selected.remove(p.key) else selected.add(p.key)
+                            // ★ m4o：**点一张 → 预览区切到这张的取景**（佘先生要的主入口）。
+                            //   再点同一张 = 取消选中、同时关掉取景（回到整本书）。
+                            //   ⚠ 多选/长按拖排序那套原样保留（上面 pointerInput 一个字没动）。
+                            onFocus(if (isSel) null else p.key)
                         }
                 ) {
                     // ★ F165：第四个参数是**磁盘缓存的失效指纹**（内置素材传 null）
