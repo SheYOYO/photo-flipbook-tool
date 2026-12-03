@@ -229,12 +229,59 @@
       '          <span class="outer-x ' + horiz + '" aria-hidden="true"></span>\n';
   }
 
+  /**
+   * ★ m4o（2026-12-02）：**逐张取景** —— 把用户为这一张照片定的取景
+   *   `{x%, y%, z}` 变成 `<img>` 上的行内样式。
+   *
+   * 语义**严格照抄** `book-style.css:20` 已有的那套（不新增任何 CSS 规则）：
+   *   `object-position: var(--crop-x,50%) var(--crop-y,46%)`
+   *   `transform-origin: 0 0`（已有）+ 这里给的 `transform: scale(z)`
+   * ⇒ 预览与成品书**同一套像素语义**，没有第二份实现。
+   *
+   * ⚠ 三条硬约束（用户 2026-12-02 明确要求「保持原功能、不牺牲性能」）：
+   *   1. **没调过 ⇒ 返回空串** ⇒ 生成的 HTML 与从前**逐字节一致**，
+   *      既不产生 transform 合成层，也不改变任何一张老照片的渲染；
+   *   2. 不新增 CSS 规则、不碰 `.plate` / `.art-page`（书的样式一个字不改）；
+   *   3. 数值在这里做一次 clamp（0~100 / 1~4），脏数据进不来。
+   */
+  function cropStyleOf(photo) {
+    var c = photo && photo.crop;
+    if (!c || typeof c !== 'object') { return ''; }
+    var x = pyFloat(c.x), y = pyFloat(c.y), z = pyFloat(c.z);
+    if (!isFinite(x) || !isFinite(y)) { return ''; }
+    if (!isFinite(z) || z < 1) { z = 1; }
+    x = Math.min(100, Math.max(0, x));
+    y = Math.min(100, Math.max(0, y));
+    z = Math.min(4, Math.max(1, z));
+    // 与默认取景等价 ⇒ 当作"没调过"（保证老书的字节完全不变）
+    if (Math.abs(x - 50) < 0.01 && Math.abs(y - 46) < 0.01 && z <= 1.0001) { return ''; }
+    var nx = pyRound(x, 2), ny = pyRound(y, 2), nz = pyRound(z, 3);
+    return ' style="--crop-x:' + nx + '%;--crop-y:' + ny + '%;transform:scale(' + nz + ')"';
+  }
+
+  /**
+   * ★ m4o：**照片的稳定身份**落到 DOM 上（`data-pk`）。
+   *
+   * 为什么需要：取景器调完一张，要让预览里**已经画出来的那张图**就地换取景，
+   * 而不是把整本书重画（重画 = 全部照片重新解码 = 卡）。要就地找得到它，
+   * 就得在 `<img>` 上留一个跟 payload 同源的 key。
+   *
+   * ⚠ 没有 key（老书/内置样例）⇒ 一个属性都不写，成品 html 与从前逐字节一致。
+   */
+  function photoKeyAttr(photo) {
+    var k = photo && photo.key;
+    if (!k || typeof k !== 'string') { return ''; }
+    return ' data-pk="' + esc(k) + '"';
+  }
+
   function fullBleedHtml(photo, side, density) {
     return '        <article class="book-page art-page photo ' + side + '"' + density +
       ' aria-label="' + esc(altText(photo)) + '">\n' +
       '          <figure class="plate">' +
       '<img src="' + photo.artwork + '" alt="' + esc(altText(photo)) + '" ' +
       'width="' + photo.artwork_width + '" height="' + photo.artwork_height + '" ' +
+      photoKeyAttr(photo) +
+      cropStyleOf(photo) + ' ' +
       'loading="eager" decoding="async"></figure>\n' +
       outerShadowHtml(side) +
       '        </article>';
@@ -475,10 +522,17 @@
       if (page.alone) { return fullBleedHtml(photo, side, density); }
       var cls = 'plate ' + photo.plate;
       if (photo.position) { cls += ' ' + photo.position; }
+      // ★★★ m4o：**内页的主力路径就在这里**（`plate large` 等档位页），
+      //   不是 fullBleedHtml（那只服务"独占跨页的横构图"）。
+      //   ⇒ 逐张取景必须在这里也挂上 `data-pk`（供 setCrops 就地改）和
+      //     `--crop-x/--crop-y/transform`（供翻页重建时自带新取景）。
+      //   不调过的照片：两个函数都返回空串 ⇒ html 与从前逐字节一致。
       return '        <article class="book-page art-page photo ' + side + '" aria-label="' + aria + '">\n' +
         '          <figure class="' + cls + '">' +
         '<img src="' + photo.artwork + '" alt="' + esc(altText(photo)) + '" ' +
-        'width="' + photo.artwork_width + '" height="' + photo.artwork_height + '" loading="eager" decoding="async">' +
+        'width="' + photo.artwork_width + '" height="' + photo.artwork_height + '" ' +
+        photoKeyAttr(photo) + cropStyleOf(photo) + ' ' +
+        'loading="eager" decoding="async">' +
         '</figure>\n' +
         outerShadowHtml(side) +
         '          <p class="folio">' + pad2(page.folio) + '</p>\n' +

@@ -48,6 +48,16 @@ object DraftStore {
          * 出书时由 preview.html 烧进成品书的 <style>，草稿里也存一份（进页面接着调）。
          */
         val coverPhoto: CoverPhoto? = null,
+        /**
+         * ★ m4o（2026-12-02）：**逐张取景** —— `照片 key → 取景 {x,y,z}`。
+         *
+         * 与 [coverPhoto] 用的是同一个 [CoverPhoto] 结构（x/y = 取景中心百分比、
+         * z = 缩放 1~4），语义完全一致 —— 只是从"只有一个（封面那张）"扩成
+         * "每张照片各一份"。空 map = 一张都没调过。
+         *
+         * ⚠ 按 **key** 匹配，不按序号：拖拽排序后序号会变，key 是照片的稳定身份。
+         */
+        val crops: Map<String, CoverPhoto> = emptyMap(),
     ) {
         data class PhotoEdit(val plate: String?, val position: String?)
 
@@ -68,6 +78,7 @@ object DraftStore {
         val isEmpty: Boolean
             get() = perPhoto.isEmpty() && cover.isEmpty() && footText.isBlank() &&
                 (coverPhoto == null || coverPhoto.isDefault) &&
+                crops.values.all { it.isDefault } &&
                 isDefaultText(title, subtitle)
     }
 
@@ -83,7 +94,8 @@ object DraftStore {
     fun save(context: Context, title: String, subtitle: String,
               keys: List<String>, edits: Map<String, Draft.PhotoEdit>,
               cover: Map<String, CoverConf>, footText: String = "",
-              coverPhoto: Draft.CoverPhoto? = null) {
+              coverPhoto: Draft.CoverPhoto? = null,
+              crops: Map<String, Draft.CoverPhoto>? = null) {
         try {
             val o = JSONObject()
             o.put("title", title)
@@ -110,6 +122,20 @@ object DraftStore {
                 cpo.put("x", cp.x.toDouble()); cpo.put("y", cp.y.toDouble()); cpo.put("z", cp.z.toDouble())
                 o.put("coverPhoto", cpo)
             }
+            // ★ m4o：逐张取景。null = 调用方没这个口径 ⇒ **保留磁盘上的旧值**
+            //   （封面编辑页那条路不带 crops，不能把工作台调好的取景冲掉）。
+            val cs = crops ?: load(context)?.crops
+            if (!cs.isNullOrEmpty()) {
+                val ja = JSONArray()
+                for ((k, c) in cs) {
+                    if (k.isBlank() || c.isDefault) continue
+                    ja.put(JSONObject().apply {
+                        put("key", k)
+                        put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("z", c.z.toDouble())
+                    })
+                }
+                if (ja.length() > 0) o.put("crops", ja)
+            }
             // ★ 先写 .tmp 再改名：中途被杀不会留半个损坏草稿（跟 importBook 同一个坑）
             val f = file(context)
             val tmp = File(context.filesDir, "$FILE.tmp")
@@ -131,7 +157,8 @@ object DraftStore {
      */
     fun saveNow(context: Context, photos: List<PhotoRef>, title: String, subtitle: String,
                 cover: Map<String, CoverConf>, footText: String = "",
-                coverPhoto: Draft.CoverPhoto? = null) {
+                coverPhoto: Draft.CoverPhoto? = null,
+                crops: Map<String, Draft.CoverPhoto>? = null) {
         val edits = HashMap<String, Draft.PhotoEdit>()
         for (p in photos) {
             if (p.plate != null || p.position != null) {
@@ -141,8 +168,10 @@ object DraftStore {
         // ★ 判据与 [Draft.isEmpty] 同一套：只改了书名/副标题也算"有内容"，不能 clear
         val textDefault = isDefaultText(title, subtitle)
         val cpDefault = (coverPhoto ?: load(context)?.coverPhoto)?.isDefault ?: true
-        if (edits.isEmpty() && cover.isEmpty() && textDefault && footText.isBlank() && cpDefault) clear(context)
-        else save(context, title, subtitle, photos.map { it.key }, edits, cover, footText, coverPhoto)
+        val csAllDefault = (crops ?: load(context)?.crops)?.values?.all { it.isDefault } ?: true
+        if (edits.isEmpty() && cover.isEmpty() && textDefault && footText.isBlank() &&
+            cpDefault && csAllDefault) clear(context)
+        else save(context, title, subtitle, photos.map { it.key }, edits, cover, footText, coverPhoto, crops)
     }
 
     /** 封面配置 → JSON。与 [coverTextJson] 逐字段一致，直接委托它（第十九轮合并重复）。 */
@@ -195,6 +224,18 @@ object DraftStore {
                     cpo.optDouble("z", 1.0).toFloat(),
                 )
             }
+            // ★ m4o：逐张取景（老草稿没有这个字段 ⇒ 空 map，行为与从前一致）
+            val crops = LinkedHashMap<String, Draft.CoverPhoto>()
+            val csArr = o.optJSONArray("crops") ?: JSONArray()
+            for (i in 0 until csArr.length()) {
+                val eo = csArr.optJSONObject(i) ?: continue
+                val k = eo.optString("key").takeIf { it.isNotBlank() } ?: continue
+                crops[k] = Draft.CoverPhoto(
+                    eo.optDouble("x", 50.0).toFloat(),
+                    eo.optDouble("y", 46.0).toFloat(),
+                    eo.optDouble("z", 1.0).toFloat(),
+                )
+            }
             val d = Draft(
                 title = o.optString("title"),
                 subtitle = o.optString("subtitle"),
@@ -202,6 +243,7 @@ object DraftStore {
                 perPhoto = edits,
                 cover = cover,
                 coverPhoto = coverPhoto,
+                crops = crops,
             )
             if (d.isEmpty) null else d        // 全空 = 等于没草稿，删掉更干净
         }

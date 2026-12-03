@@ -716,9 +716,31 @@
     function probeKey(p) {
       return String(p.url || '') + '#' + String(p.stamp || '');
     }
+    /**
+     * ★ m4o（2026-12-02）：这张照片的**逐张取景**（payload.crops 按 key 查）。
+     * 返回 null = 没调过 / 就是默认值 ⇒ 后面 `cropStyleOf` 不写任何样式。
+     * ⚠ 用 **key**（稳定标识）而不是 order 匹配 —— 拖拽排序后 order 会变，
+     *   用 order 会让取景跟着"第几张"跑，而不是跟着那张照片。
+     */
+    function cropOfPhoto(p) {
+      try {
+        var m = (state.payload && state.payload.crops) || null;
+        if (!m) { return null; }
+        var k = String((p && p.key) || '');
+        var c = k ? m[k] : null;
+        if (!c || typeof c !== 'object') { return null; }
+        var x = Number(c.x), y = Number(c.y), z = Number(c.z);
+        if (!isFinite(x) || !isFinite(y)) { return null; }
+        if (!isFinite(z) || z < 1) { z = 1; }
+        if (Math.abs(x - 50) < 0.01 && Math.abs(y - 46) < 0.01 && z <= 1.0001) { return null; }
+        return { x: Math.min(100, Math.max(0, x)), y: Math.min(100, Math.max(0, y)), z: Math.min(4, z) };
+      } catch (e) { return null; }
+    }
     function pushProbed(p, w, h, f) {
       photos.push({
         order: p.order, name: p.name, path: p.url,
+        key: (p && p.key) ? String(p.key) : '',
+        crop: cropOfPhoto(p),
         width: w, height: h,
         orientation: RU.orientationOf(w, h),
         plate: null, position: null,
@@ -877,6 +899,93 @@
       user_fonts: usedUserFonts(),
       photos: out
     };
+  }
+
+  /**
+   * ★★★ m4o（2026-12-02）：**取景快路** —— 只换取景，不重画整本书。
+   *
+   * ⚠ **必须放在顶层**（与本函数同级），不能在 `render()` 里面：
+   *   末尾 `window.__preview = { setCrops: setCrops }` 是**顶层作用域**求值，
+   *   若 setCrops 只是 render 的局部函数 ⇒ 那一句抛 ReferenceError
+   *   ⇒ **整个 `window.__preview` 都挂不上** ⇒ 预览永远停在"正在准备…"。
+   *   （m4o 第一版正是在这里栽了一跤，真机上用 CDP 查到 `typeof window.__preview === 'undefined'`。）
+   *
+   * 做两件事：
+   *   ① 把值写进 `state.payload.crops` —— 之后**翻页/出书**读到的就是新值
+   *      （翻到哪页重新出来的 `<img>` 自带新取景，见 template.js 的 cropStyleOf）
+   *   ② 顺手把**已经在屏幕上的那几个 `<img data-pk=...>`** 就地改样式
+   *
+   * `map` 形如 `{ "<key>": {x:50,y:46,z:1}, "<key2>": null }`；
+   * 值为 null / 等于默认 ⇒ 删掉这条并回到默认取景。
+   */
+  function setCrops(map) {
+    try {
+      /* ★★ m4r 真机实测抓到的第二个坑：Kotlin 侧用 `JSONObject.quote()` 把 JSON **转成
+       *   字符串字面量**再拼进 JS（与 `setCover` / `setCoverPhoto` 完全同一个写法），
+       *   ⇒ 这里收到的是 **string**，不是 object；旧判据 `typeof map !== 'object'`
+       *     直接 return 0 ⇒ "调了取景、一个像素都没变"。
+       *   ⇒ 两种入参都吃：string 先 JSON.parse，object 直接用。 */
+      if (typeof map === 'string') {
+        try { map = JSON.parse(map); } catch (e0) { return -1; }
+      }
+      if (!state.payload || !map || typeof map !== 'object') { return 0; }
+      var crops = state.payload.crops;
+      if (!crops || typeof crops !== 'object') { crops = state.payload.crops = {}; }
+      var touched = [];
+      for (var k in map) {
+        if (!Object.prototype.hasOwnProperty.call(map, k)) { continue; }
+        var c = map[k];
+        if (c && typeof c === 'object') {
+          var x = Number(c.x), y = Number(c.y), z = Number(c.z);
+          if (!isFinite(x) || !isFinite(y)) { continue; }
+          if (!isFinite(z) || z < 1) { z = 1; }
+          x = Math.min(100, Math.max(0, x));
+          y = Math.min(100, Math.max(0, y));
+          z = Math.min(4, z);
+          if (Math.abs(x - 50) < 0.01 && Math.abs(y - 46) < 0.01 && z <= 1.0001) {
+            delete crops[k];
+          } else {
+            crops[k] = { x: x, y: y, z: z };
+          }
+        } else {
+          delete crops[k];
+        }
+        touched.push(k);
+      }
+      // ② 就地改 DOM（不重建页面 ⇒ 不重新解码任何照片）
+      for (var i = 0; i < touched.length; i++) {
+        var kk = touched[i];
+        var cc = crops[kk];
+        var sel = '[data-pk="' + kk.replace(/"/g, '\\"') + '"]';
+        var els = document.querySelectorAll(sel);
+        for (var j = 0; j < els.length; j++) {
+          var el = els[j];
+          if (!cc) {
+            el.style.removeProperty('--crop-x');
+            el.style.removeProperty('--crop-y');
+            el.style.transform = '';
+          } else {
+            el.style.setProperty('--crop-x', cc.x + '%');
+            el.style.setProperty('--crop-y', cc.y + '%');
+            el.style.transform = cc.z > 1.0001 ? 'scale(' + cc.z + ')' : '';
+          }
+        }
+      }
+      // ③ **让"以后翻到这一页"也是新取景**（关键，漏了就是"调完看不到"）：
+      //    `showPage()` 每次都现算 `TP.pageHtml(...)`，而 template 的 `cropStyleOf(photo)`
+      //    读的是 **`photo.crop`** 这个字段（`state.photos` 里的那份快照）。
+      //    ⇒ 只改 `state.payload.crops` 不够，必须把快照也刷新。
+      //    （m4q 真机自检就卡在这：第 2 张在草稿里是 49.6%，翻过去 img 上却没有 style。）
+      var m2 = state.payload.crops || {};
+      for (var q = 0; q < state.photos.length; q++) {
+        var pq = state.photos[q];
+        if (!pq || typeof pq !== 'object') { continue; }
+        var kq = String(pq.key || '');
+        var cq = kq ? m2[kq] : null;
+        pq.crop = (cq && typeof cq === 'object') ? { x: cq.x, y: cq.y, z: cq.z } : null;
+      }
+      return touched.length;
+    } catch (e) { return -1; }
   }
 
   /**
@@ -1050,6 +1159,8 @@
 
   window.__preview = {
     render: render,
+    /* ★ m4o：取景快路（只改取景，不重画整本） */
+    setCrops: setCrops,
     /* ★ 第十五轮：「只画封面」模式下**锁在第 1 页**（封面编辑页没有翻页这回事）。
        ⚠ 不是"禁用按钮"，而是把三个翻页入口**本身**收窄 —— 键盘/代码里任何一条
          `next()` 都不会把封面换成别的页。 */

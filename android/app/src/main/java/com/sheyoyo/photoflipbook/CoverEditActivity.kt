@@ -88,7 +88,7 @@ class CoverEditActivity : ComponentActivity() {
 
         setContent {
             PhotoFlipbookTheme {
-                Surface(Modifier.fillMaxSize(), color = Paper) {
+                Surface(Modifier.fillMaxSize(), color = DarkPaper) {
                     // ★ 与其它页同一个系统栏安全内边距（竖屏下状态栏/手势条都在）
                     Box(Modifier.fillMaxSize().sysBars()) {
                         CoverEditScreen(initial, onClose = { finish() })
@@ -383,13 +383,13 @@ restored = true
                 .height(40.dp)
         ) {
             Text(
-                "← 返回", color = Ink.copy(alpha = 0.7f), fontSize = 14.sp,
+                "← 返回", color = DarkInk.copy(alpha = 0.7f), fontSize = 14.sp,
                 modifier = Modifier.testTag("ce-back")
                     .clickable { saveNow(); onClose() }
                     .padding(6.dp)
             )
             Spacer(Modifier.width(10.dp))
-            Text("封面编辑", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+            Text("封面编辑", color = DarkInk, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("ce-title"))
             Spacer(Modifier.weight(1f))
             // ══════════════════════════════════════════════════════════════
@@ -409,14 +409,14 @@ restored = true
                     footText != s0.footText || cover != s0.cover)
             Text(
                 "↩ 撤回",
-                color = if (canUndo) Ink else Ink.copy(alpha = 0.3f),
+                color = if (canUndo) DarkInk else DarkInk.copy(alpha = 0.3f),
                 fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-undo")
                     .clip(RoundedCornerShape(14.dp))
                     .border(
                         1.dp,
-                        if (canUndo) Ink.copy(alpha = 0.25f) else Line,
+                        if (canUndo) DarkInk.copy(alpha = 0.25f) else DarkLine,
                         RoundedCornerShape(14.dp)
                     )
                     .clickable { undo() }
@@ -425,14 +425,14 @@ restored = true
             Spacer(Modifier.width(8.dp))
             Text(
                 "↺ 初始",
-                color = if (canUndoAll) Accent else Ink.copy(alpha = 0.3f),
+                color = if (canUndoAll) Accent else DarkInk.copy(alpha = 0.3f),
                 fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-undo-all")
                     .clip(RoundedCornerShape(14.dp))
                     .border(
                         1.dp,
-                        if (canUndoAll) Accent else Line,
+                        if (canUndoAll) Accent else DarkLine,
                         RoundedCornerShape(14.dp)
                     )
                     .clickable { undoAll() }
@@ -440,7 +440,7 @@ restored = true
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "✓ 完成", color = Color.White, fontSize = 14.sp,
+                "✓ 完成", color = OnAccent, fontSize = 14.sp,
                 modifier = Modifier
                     .testTag("ce-done")
                     .clip(RoundedCornerShape(14.dp))
@@ -450,7 +450,7 @@ restored = true
             )
         }
 
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
 
         // ══════════════════ ② 新增/删除文字框那一行（"顶部留一定的空间放新增文字框"）══════
         Row(
@@ -458,7 +458,7 @@ restored = true
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
-                "＋ 新增文字", color = Color.White, fontSize = 13.sp,
+                "＋ 新增文字", color = OnAccent, fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-add")
                     .clip(RoundedCornerShape(14.dp))
@@ -505,7 +505,7 @@ restored = true
                 color = when {
                     delArmed == sel && !selHidden -> Danger
                     selHidden -> Accent
-                    else -> Ink.copy(alpha = 0.6f)
+                    else -> DarkInk.copy(alpha = 0.6f)
                 },
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -516,7 +516,7 @@ restored = true
                         when {
                             delArmed == sel && !selHidden -> Danger
                             selHidden -> Accent
-                            else -> Line
+                            else -> DarkLine
                         },
                         RoundedCornerShape(14.dp)
                     )
@@ -572,7 +572,7 @@ restored = true
             Spacer(Modifier.weight(1f))
             Text(
                 "已用 ${countExtras(cover)} / $COVER_EXTRA_MAX",
-                color = Ink.copy(alpha = 0.45f), fontSize = 12.sp,
+                color = DarkInk.copy(alpha = 0.45f), fontSize = 12.sp,
                 modifier = Modifier.testTag("ce-count")
             )
         }
@@ -671,7 +671,7 @@ restored = true
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("正在准备封面…", color = Ink.copy(alpha = 0.4f), fontSize = 13.sp)
+                    Text("正在准备封面…", color = DarkInk.copy(alpha = 0.4f), fontSize = 13.sp)
                 }
             }
         }
@@ -781,10 +781,10 @@ restored = true
     if (tip.isNotEmpty()) {
         Box(Modifier.fillMaxSize().padding(bottom = 168.dp), contentAlignment = Alignment.BottomCenter) {
             Text(
-                tip, color = Color.White, fontSize = 13.sp,
+                tip, color = DarkPaper, fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-tip")
-                    .background(Ink.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
+                    .background(DarkInk.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
                     .clickable { tip = "" }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             )
@@ -845,11 +845,11 @@ private fun CoverBar(
 
     Column(
         Modifier.fillMaxWidth()
-            .background(Paper)
+            .background(DarkPaper)
             .testTag("ce-bar")
             .semantics { testTagsAsResourceId = true }
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
 
         if (!picked) {
             // ---- 还没点过封面上的字 ⇒ 只给一句提示（不摆一排用不上的工具）----
@@ -866,7 +866,7 @@ private fun CoverBar(
             Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
                 Text(
                     "点封面上的文字，这里就能改它",
-                    color = Ink.copy(alpha = 0.5f), fontSize = 13.sp,
+                    color = DarkInk.copy(alpha = 0.5f), fontSize = 13.sp,
                     modifier = Modifier.testTag("ce-hint")
                 )
             }
@@ -910,9 +910,9 @@ private fun CoverBar(
                         .background(if (on) Accent.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable { onToggle(key) }
                 ) {
-                    Text(icon, color = if (on) Accent else Ink.copy(alpha = 0.75f), fontSize = 15.sp)
+                    Text(icon, color = if (on) Accent else DarkInk.copy(alpha = 0.75f), fontSize = 15.sp)
                     Text(
-                        name, color = if (on) Accent else Ink.copy(alpha = 0.55f), fontSize = 9.sp,
+                        name, color = if (on) Accent else DarkInk.copy(alpha = 0.55f), fontSize = 9.sp,
                         maxLines = 1
                     )
                 }
@@ -922,7 +922,7 @@ private fun CoverBar(
         // ---------- 第二行：当前展开的那一组选项（**同时只有一组**）----------
         // ★「文字」那一组要**两行**（输入框 + 换选中），所以这里的高度按组给。
         if (open != null) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
             Column(
                 Modifier.fillMaxWidth()
                     .height(if (open == "text") 96.dp else 48.dp)
@@ -954,7 +954,7 @@ private fun CoverBar(
                                 if (changed) { onText(v.text) }
                             },
                             singleLine = true,
-                            textStyle = TextStyle(color = Ink, fontSize = 14.sp),
+                            textStyle = TextStyle(color = DarkInk, fontSize = 14.sp),
                             cursorBrush = SolidColor(Accent),
                             modifier = Modifier
                                 .fillMaxWidth().height(38.dp)
@@ -974,7 +974,7 @@ private fun CoverBar(
                                     if (tf.text.isEmpty()) {
                                         Text(
                                             "${ceLabel(sel)}（点这里打字）",
-                                            color = Ink.copy(alpha = 0.3f), fontSize = 13.sp
+                                            color = DarkInk.copy(alpha = 0.3f), fontSize = 13.sp
                                         )
                                     }
                                     inner()
@@ -997,8 +997,8 @@ private fun CoverBar(
                                         if (hid) "$t（已删）" else t,
                                         color = when {
                                             hid -> Danger
-                                            on -> Color.White
-                                            else -> Ink.copy(alpha = 0.8f)
+                                            on -> OnAccent
+                                            else -> DarkInk.copy(alpha = 0.8f)
                                         },
                                         fontSize = 12.sp, maxLines = 1,
                                         modifier = Modifier
@@ -1006,7 +1006,7 @@ private fun CoverBar(
                                             .padding(end = 5.dp)
                                             .clip(RoundedCornerShape(7.dp))
                                             .background(
-                                                if (on) Accent else Ink.copy(alpha = 0.06f)
+                                                if (on) Accent else DarkInk.copy(alpha = 0.06f)
                                             )
                                             .clickable { onSelectEl(k) }
                                             .padding(horizontal = 9.dp, vertical = 6.dp)
@@ -1017,13 +1017,13 @@ private fun CoverBar(
                                 val on = sel == k
                                 Text(
                                     "文字$nn",
-                                    color = if (on) Color.White else Ink.copy(alpha = 0.8f),
+                                    color = if (on) OnAccent else DarkInk.copy(alpha = 0.8f),
                                     fontSize = 12.sp, maxLines = 1,
                                     modifier = Modifier
                                         .testTag("ce-el-$k")
                                         .padding(end = 5.dp)
                                         .clip(RoundedCornerShape(7.dp))
-                                        .background(if (on) Accent else Ink.copy(alpha = 0.06f))
+                                        .background(if (on) Accent else DarkInk.copy(alpha = 0.06f))
                                         .clickable { onSelectEl(k) }
                                         .padding(horizontal = 9.dp, vertical = 6.dp)
                                 )
@@ -1041,7 +1041,7 @@ private fun CoverBar(
                                     onChange(conf.copy(size = (size - 0.5f).coerceIn(0.6f, 24f)))
                                 }
                                 Text(
-                                    fmt1(size), color = Ink, fontSize = 13.sp,
+                                    fmt1(size), color = DarkInk, fontSize = 13.sp,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.width(52.dp).testTag("ce-size-val")
                                 )
@@ -1096,7 +1096,7 @@ private fun CoverBar(
                                             .background(parseHex(hx))
                                             .border(
                                                 if (on) 3.dp else 1.dp,
-                                                if (on) Accent else Ink.copy(alpha = 0.25f), CircleShape
+                                                if (on) Accent else DarkInk.copy(alpha = 0.25f), CircleShape
                                             )
                                             .clickable { onChange(conf.copy(color = hx)) }
                                     )
@@ -1146,7 +1146,7 @@ private fun CoverBar(
 /** 展开行里的小标签。 */
 @Composable
 private fun BarLabel(t: String) {
-    Text(t, color = Ink.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
+    Text(t, color = DarkInk.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
 }
 
 /** 展开行里的一颗选项钮（高 34dp ⇒ 手指点得到）。 */
@@ -1162,15 +1162,15 @@ private fun BarChip(
         label,
         color = when {
             danger -> Danger
-            on -> Color.White
-            else -> Ink.copy(alpha = 0.8f)
+            on -> OnAccent
+            else -> DarkInk.copy(alpha = 0.8f)
         },
         fontSize = 12.sp,
         modifier = Modifier
             .testTag(tag)
             .padding(end = 4.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (on) Accent else Ink.copy(alpha = 0.06f))
+            .background(if (on) Accent else DarkInk.copy(alpha = 0.06f))
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 9.dp)
     )

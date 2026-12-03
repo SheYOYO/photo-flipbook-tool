@@ -101,6 +101,12 @@ fun PreviewPane(
      * （返回封面编辑页那条路照旧推一次，页面已在，立刻见效。）
      */
     coverPhoto: DraftStore.Draft.CoverPhoto? = null,
+    /**
+     * ★ m4o（2026-12-02）：**逐张取景** —— key → {x,y,z}（内页每张照片各一份）。
+     * 走 payload（不靠快路推）：冷启动恢复草稿时页面还没就绪，跟着 payload 才万无一失。
+     * ⚠ 默认空 map ⇒ payload 里不写 `crops` 字段，老场景与从前逐字节一致。
+     */
+    crops: Map<String, DraftStore.Draft.CoverPhoto> = emptyMap(),
     controller: PreviewController? = null,
     modifier: Modifier = Modifier,
     onPlan: (String) -> Unit = {},
@@ -361,7 +367,7 @@ fun PreviewPane(
     LaunchedEffect(ready, fingerprint) {
         val wv = webRef ?: return@LaunchedEffect
         if (!ready) return@LaunchedEffect
-        val payload = buildPayloadJson(ctx, photos, title, subtitle, coverText, coverPhoto)
+        val payload = buildPayloadJson(ctx, photos, title, subtitle, coverText, coverPhoto, crops)
         Log.i("Preview", "送去预览：${photos.size} 张 · ${payload.length} 字符")
         wv.evaluateJavascript(
             "window.__preview && window.__preview.render($payload)", null)
@@ -450,12 +456,15 @@ private fun buildPayloadJson(
     context: Context, photos: List<PhotoRef>, title: String, subtitle: String,
     coverText: Map<String, CoverConf>,
     coverPhoto: DraftStore.Draft.CoverPhoto? = null,
+    crops: Map<String, DraftStore.Draft.CoverPhoto> = emptyMap(),
 ): String {
     val arr = JSONArray()
     photos.forEachIndexed { i, p ->
         arr.put(JSONObject().apply {
             // ⚠ `order` 用**下标+1**：拖拽排序后它就是新的页序（见 PhotoGrid.toPlateArgs）
             put("order", i + 1)
+            // ★ m4o：**稳定身份** —— 取景按 key 匹配（order 会随拖拽变，key 不会）
+            put("key", p.key)
             put("name", previewNameOf(p))
             put("url", previewUrlOf(p))
             // ★ F166：照片指纹（长度+最后修改时间）—— 预览页拿它当**探针缓存的失效键**。
@@ -483,6 +492,23 @@ private fun buildPayloadJson(
                 put("y", coverPhoto.y.toDouble())
                 put("z", coverPhoto.z.toDouble())
             })
+        }
+        // ★ m4o：逐张取景（key → {x,y,z}）。**只带非默认值**；
+        //   一个都没有就不写这个字段 ⇒ 老场景 payload 与从前逐字节一致。
+        if (crops.isNotEmpty()) {
+            val co = JSONObject()
+            var n = 0
+            crops.forEach { (k, c) ->
+                if (k.isNotBlank() && !c.isDefault) {
+                    co.put(k, JSONObject().apply {
+                        put("x", c.x.toDouble())
+                        put("y", c.y.toDouble())
+                        put("z", c.z.toDouble())
+                    })
+                    n++
+                }
+            }
+            if (n > 0) put("crops", co)
         }
         // ★ 2026-10-11：用户字体（全局库）—— 预览页据此注入 @font-face 并喂给引擎的
         //   `setFontFamilies`（内置四项照旧由引擎兜底，这里只补 `ufN` 那几条）。
@@ -563,6 +589,17 @@ class PreviewController {
     private fun call(js: String) {
         val w = wv ?: return
         w.post { w.evaluateJavascript(js, null) }
+    }
+
+    /**
+     * ★★★ m4o：**取景快路** —— 只改取景，不重画整本。
+     *
+     * 与 [setCoverPhoto] 同一个思路（那一条只服务封面那张）：这里按 **key** 批量下发
+     * 给 `preview.html` 的 `setCrops`，那边写进 `state.payload.crops`（翻页/出书读它）、
+     * 并就地改已经画在屏幕上的 `<img data-pk>` 的样式 —— 不解码、不重建、不闪。
+     */
+    fun setCrops(json: String) {
+        castJsonString(json)?.let { call("window.__preview && window.__preview.setCrops($it)") }
     }
 
     /** 改某一张的版面档位 / 位置（`auto` = 恢复自动）。 */

@@ -62,10 +62,36 @@ import java.io.InputStream
 object Thumbs {
     private const val TAG = "Thumbs"
 
-    /** 按**字节**算容量的内存缓存（24MB —— 横屏一屏的缩略图够放好几轮）。 */
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    /**
+     * ★★★ m4t（2026-12-02）：**缓存必须按分辨率分档** —— 这是一条硬 bug 的根。
+     *
+     * 病灶（用户原话「取景的时候图片显示不清楚」）：
+     *   旧的 `cache` 只有**一个**，键就是照片的 `key`，**不含分辨率**。
+     *   而照片格用 `rememberThumb(p.key, 200, …)` ⇒ 往 `cache[key]` 塞了一张 **200px 小图**。
+     *   取景器随后 `rememberThumb(photo.key, 1400, …)` ⇒ `peek(key)` **直接命中那张 200px**，
+     *   于是 `LaunchedEffect` 里 `if (bmp != null) return` —— **1400 档压根不解**。
+     *   一张 200px 的图铺满 640×800 的取景框 = 放大 3~4 倍 ⇒ 糊得没边。
+     *   磁盘缓存同理（文件名只由 `key + stamp` 决定），第二次进也还是 200px。
+     *
+     * 修法：**键带上档位**（`"$key@$px"`），并且**大小图各一个 LruCache** ——
+     *   不共用是为了不互相挤：一张 1080×2340 的 ARGB 大图 ≈ 10MB，
+     *   塞进原来那个 24MB 的池子会把一屏的格子图全冲掉 ⇒ 滚动回去又要重解。
+     */
+    private val smallCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+
+    /** 大图（取景器用，>320px）。40MB ≈ 3~4 张 1080×2340 ARGB_8888。 */
+    private val bigCache = object : LruCache<String, Bitmap>(40 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    /** 档位分界：≤320px 算"格子图"，>320 算"取景大图"。 */
+    private fun poolOf(targetPx: Int): LruCache<String, Bitmap> =
+        if (targetPx > 320) bigCache else smallCache
+
+    /** 缓存键 = 照片键 + 档位。**少了后半段就是上面那个 bug。** */
+    private fun ck(key: String, targetPx: Int): String = "$key@$targetPx"
 
     /** 磁盘缩略图目录（懒建 —— 第一次用到时才 mkdirs）。 */
     private var thumbDir: File? = null
@@ -78,8 +104,8 @@ object Thumbs {
         return thumbDir
     }
 
-    /** 已经解好的（同步、无阻塞）—— 列表快速滚动时靠它避免闪烁。 */
-    fun peek(key: String): Bitmap? = cache.get(key)
+    /** 已经解好的（同步、无阻塞）—— 列表快速滚动时靠它避免闪烁。**必须带档位查**。 */
+    fun peek(key: String, targetPx: Int): Bitmap? = poolOf(targetPx).get(ck(key, targetPx))
 
     /**
      * 一份「这张照片现在是什么」的指纹（磁盘缓存的失效校验）。
@@ -102,22 +128,25 @@ object Thumbs {
      * @param stamp [stamp] 的结果；**null 表示不走磁盘**（内置素材）。
      * @return 路径；拿不到目录也返回 null（⇒ 自动退回只走内存）。
      */
-    fun diskPath(context: Context?, key: String, stamp: String?): String? {
+    fun diskPath(context: Context?, key: String, stamp: String?, targetPx: Int): String? {
         if (stamp == null) return null
         val d = dir(context) ?: return null
         // 文件名里只留安全字符（`picked/` 前缀的 `/` 换成 `_`），再拼一段指纹签名
         val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
         val sig = (key + "|" + stamp).hashCode().toLong().and(0xFFFFFFFFL).toString(16)
-        return File(d, "$safe-$sig.jpg").absolutePath
+        // ★ m4t：**200 档沿用旧文件名**（用户机器上已有的小图缓存不白扔），
+        //   其它档位后缀带档位 —— 否则取景器会读到磁盘上那张 200px，照样糊。
+        val tier = if (targetPx <= 320) "" else "-$targetPx"
+        return File(d, "$safe-$sig$tier.jpg").absolutePath
     }
 
     /** 读磁盘缓存（不存在 / 读坏 ⇒ null，回退解码原图）。命中也顺手放进内存缓存。 */
-    fun loadFromDisk(path: String, key: String): Bitmap? {
+    fun loadFromDisk(path: String, key: String, targetPx: Int): Bitmap? {
         return try {
             val f = File(path)
             if (!f.isFile || f.length() <= 0L) return null
             val bmp = BitmapFactory.decodeFile(f.absolutePath) ?: return null
-            cache.put(key, bmp)
+            poolOf(targetPx).put(ck(key, targetPx), bmp)
             bmp
         } catch (t: Throwable) {
             Log.w(TAG, "读磁盘缓存失败：$path", t)
@@ -146,7 +175,7 @@ object Thumbs {
      *   **用完即弃**（不进缓存、不解引用保留）。
      */
     fun decode(key: String, targetPx: Int, open: () -> InputStream?): Bitmap? {
-        cache.get(key)?.let { return it }
+        poolOf(targetPx).get(ck(key, targetPx))?.let { return it }
         return try {
             // ① 只开一次流，把字节读进内存
             val bytes = open()?.use { ins ->
@@ -171,16 +200,19 @@ object Thumbs {
                 sample *= 2
             }
             // ④ 真解码：**复用同一块缓冲**，不再第二次开流
+            //    ★ m4t：大图必须 ARGB_8888。RGB_565 只有 16 位色 —— 缩略图看不出来，
+            //      但取景器是"放大看细节"的场景，565 会出色带、渐变断层，看着"脏"。
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig =
+                    if (targetPx > 320) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
             }
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             if (bmp == null) {
                 Log.w(TAG, "解码返回空：$key")
                 null
             } else {
-                cache.put(key, bmp)
+                poolOf(targetPx).put(ck(key, targetPx), bmp)
                 bmp
             }
         } catch (t: Throwable) {
@@ -206,8 +238,12 @@ fun rememberThumb(
     stamp: String? = null,
 ): ImageBitmap? {
     val ctx = LocalContext.current
-    var bmp by remember(key) { mutableStateOf(if (key == null) null else Thumbs.peek(key)) }
-    LaunchedEffect(key) {
+    // ★ m4t：**targetPx 进了 remember / LaunchedEffect 的 key** ——
+    //   否则同一个 key 在"格子 200px"和"取景 1400px"之间切换时不会重解（就是那个 bug）。
+    var bmp by remember(key, targetPx) {
+        mutableStateOf(if (key == null) null else Thumbs.peek(key, targetPx))
+    }
+    LaunchedEffect(key, targetPx) {
         if (key == null || open == null) {
             bmp = null
             return@LaunchedEffect
@@ -215,8 +251,8 @@ fun rememberThumb(
         if (bmp != null) return@LaunchedEffect
         bmp = withContext(Dispatchers.IO) {
             // ② 方案二：先试磁盘（第二次起进工作台走这条 ⇒ 秒开）
-            val path = Thumbs.diskPath(ctx, key, stamp)
-            val hit = path?.let { Thumbs.loadFromDisk(it, key) }
+            val path = Thumbs.diskPath(ctx, key, stamp, targetPx)
+            val hit = path?.let { Thumbs.loadFromDisk(it, key, targetPx) }
             // ③ 都没有才解码原图；解到了顺手写真，让**下一次**快
             hit ?: Thumbs.decode(key, targetPx, open)?.also { b ->
                 if (path != null) Thumbs.saveToDisk(path, b)

@@ -5,5 +5,14 @@
         <item name="android:statusBarColor">#00000000</item>
         <item name="android:navigationBarColor">#00000000</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+
+        <!-- ★ m6a「暗房」：底色从米白翻成近黑，系统栏图标必须跟着翻成浅色。
+             ⚠ 这是最容易漏的坑：parent 是 Material.**Light**，默认
+               windowLightStatusBar=true ⇒ 状态栏图标是**黑色**，
+               压在 #0A0A0C 深底上等于彻底隐形（时间/电量全看不见）。
+             这两个属性在低版本系统上会被安全忽略（API 23 / 26 起生效），
+             所以直接写在这里，不必另建 values-v23 / values-v26。 -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

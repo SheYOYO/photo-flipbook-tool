@@ -191,6 +191,15 @@ class MainActivity : ComponentActivity() {
         //     ⇒ 标题与卡片的位置一个像素不变，只是白边没了。
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // ★★ m7a：书架改浅色后，**系统栏图标必须跟着翻黑**。
+        //   themes.xml 里写的是 `windowLightStatusBar=false`（= 白图标），那是给工作台的深底用的；
+        //   白图标压米白底，时间和电量会淡到几乎看不见（m7a 首次装机实测到）。
+        //   所以按页面动态设：书架黑图标，工作台/封面页白图标（各自 onCreate 里反向设一次）。
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
         // ★ 开着 WebView 调试 —— 否则验收时"看不见"书页里面发生了什么
         //   （书是网页，DOM 才是真相；只靠截图只能判到"像不像"）。
         //   ⚠ 只有 debug 包有意义；正式包要去掉。
@@ -248,10 +257,19 @@ private fun warmUpWebView(context: Context): WebView? = try {
     null
 }
 
-// 观感沿用书页那套"纸感"：米底、深墨字、衬线感靠字重与间距拉开
-internal val Paper = Color(0xFFF4F2EA)
-internal val Ink = Color(0xFF2C2C2A)
-internal val Line = Color(0x1F2C2C2A)
+// ★ m7a（2026-12-03）：**两层分工定下来** —— 书架是「展厅」，工作台是「暗房」。
+//   他看过 m6c 的真机截图后改口：书架的底应该白。
+//   逻辑其实说得通：书是纸做的成品，摆它的房间要亮；编辑它的时候要暗。
+//   ⚠ 所以配色**必须拆成两套**，不能靠改一套常量通吃：
+//     编辑页（工作台/取景器/封面页）有 50 多处用 Ink，跟着改回深墨会在深底上全部隐形。
+//     那三处各自的 Dark* 常量在 WorkbenchActivity.kt 末尾。
+internal val Paper = Color(0xFFF4F2EA)   // 书架背景：米白纸
+internal val Ink = Color(0xFF2C2C2A)     // 书架主文字：深墨
+internal val Line = Color(0x1F2C2C2A)    // 书架分隔线：深墨 12%（浅底上用深线）
+// ★ 书架的强调色仍用金色系，但**必须加深**：浅金 #C8A96A 压在米白上只有 2.2:1，
+//   顶栏那些 13sp 的小字会糊成一片。压深到 #8A6B2F 后到 4.9:1，色相还在。
+internal val ShelfAccent = Color(0xFF8A6B2F)
+internal val ShelfDanger = Color(0xFFA4332B)
 
 @Composable
 internal fun PhotoFlipbookTheme(content: @Composable () -> Unit) {
@@ -536,18 +554,11 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                 color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-count")
             )
-            // ★ 第十七轮：删除入口是**长按**（放不下第 7 颗按钮、也不该改卡片几何）⇒
-            //   必须把"长按"这件事**写在脸上**，否则等于没做（他这次就是没找到）。
-            //   ⚠ 只占这一行里已有的空白（同行内联），**不改行高、不动卡片位置** ——
-            //     那条 493px / 420px 的逐像素基准不能破。
-            Spacer(Modifier.width(8.dp))
-            Text(
-                // ★ R34：教学画册长按改成「隐藏」了 ⇒ 这行提示也要跟着改，
-                //   否则他长按教学画册看到"可删除"会以为找错了。
-                "长按画册可删除或隐藏",
-                color = Ink.copy(alpha = 0.34f), fontSize = 11.sp,
-                modifier = Modifier.testTag("shelf-hint")
-            )
+            // ★★ m6a（2026-12-03）**删除**「长按画册可删除或隐藏」。
+            //   他是原话点名的："UI 上面显示的提示文字太多了"。
+            //   这行是纯功能说明，却占着顶栏最显眼的位置（11sp 灰字，紧跟标题）。
+            //   ⇒ 删掉。长按之后有确认弹层，弹层标题会说明动作，不需要常驻预告。
+            //   ⚠ 别再加回来：想告诉用户"能长按"，用动画/首次引导，不要用常驻文字。
             Spacer(Modifier.weight(1f))
 
             // ★★ R34（2026-10-15）：**内置画册 开/关** —— 放在「翻页声」左边，样式与它一致。
@@ -556,9 +567,11 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             //   ⚠ 文案格式照翻页声那颗：开 = 「内置画册 开」，关 = 「内置画册 关」。
             //   ⚠ 关掉 = 教学画册**从书架彻底消失**（见上面拼表处），随时能放回来。
             //   ⚠ 默认显示（GuideHidePrefs 默认 false）⇒ 首次进来行为与以前一致。
+            // ★★ m6a：顶栏右侧全部「去字化」—— 原来四组共 30 个字，现在 9 个字 + 1 个符号。
+            //   只砍文案、不砍功能：点击区域、testTag、行为全部原样保留。
             Text(
-                if (guideHidden) "内置画册 关" else "内置画册 开",
-                color = if (guideHidden) Ink.copy(alpha = 0.42f) else Accent,
+                if (guideHidden) "内置 关" else "内置 开",
+                color = if (guideHidden) Ink.copy(alpha = 0.42f) else ShelfAccent,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-guide-toggle").clickable {
                     val next = !guideHidden
@@ -575,8 +588,8 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             //   ⚠ 默认开：新增功能不该默认"没反应"，否则他会以为没做。
             var sfxOn by remember { mutableStateOf(SfxPrefs.isOn(ctx)) }
             Text(
-                if (sfxOn) "翻页声 开" else "翻页声 关",
-                color = if (sfxOn) Accent else Ink.copy(alpha = 0.42f),
+                if (sfxOn) "声音 开" else "声音 关",
+                color = if (sfxOn) ShelfAccent else Ink.copy(alpha = 0.42f),
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-sfx").clickable {
                     val next = !sfxOn
@@ -587,13 +600,16 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             )
             Spacer(Modifier.width(14.dp))
 
+            // ★ m6a：字改成符号（↻），字号放大到 17sp 保证点得到
             Text(
-                "刷新", color = Accent, fontSize = 13.sp,
+                "↻", color = ShelfAccent, fontSize = 17.sp,
                 modifier = Modifier.testTag("shelf-refresh").clickable { refresh++; tip = "已刷新" }
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
+            // ★ m6a：「＋ 做一本新画册」→ 只留「＋」。文案进无字按钮，
+            //   这是全屏唯一的金色实心元素（设计稿 A 屏那颗圆钮）。
             Text(
-                "＋ 做一本新画册", color = Accent, fontSize = 13.sp,
+                "＋", color = ShelfAccent, fontSize = 20.sp,
                 modifier = Modifier.testTag("shelf-new").clickable {
                     try {
                         ctx.startActivity(Intent(ctx, WorkbenchActivity::class.java))
@@ -618,19 +634,14 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             )
             Text(
                 if (libName.isBlank()) "未绑定" else libName,
-                color = if (libName.isBlank()) Ink.copy(alpha = 0.45f) else Accent,
+                color = if (libName.isBlank()) Ink.copy(alpha = 0.45f) else ShelfAccent,
                 fontSize = 12.sp
             )
             Spacer(Modifier.weight(1f))
+            // ★ m6a：删掉「刷新书库」——它和顶栏「↻」是同一件事（都只是 refresh++），
+            //   两个入口并排摆着属于重复。
             Text(
-                "刷新书库", color = Accent, fontSize = 13.sp,
-                modifier = Modifier.testTag("shelf-lib-rescan").clickable {
-                    refresh++; tip = "已刷新书库"
-                }
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "绑定书库文件夹…", color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
+                "绑定…", color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-lib-bind").clickable {
                     try { libLauncher.launch(null) }
                     catch (t: Throwable) { tip = "这台手机打不开文件夹选择器" }
@@ -642,9 +653,9 @@ private fun ShelfScreen(root: File, appCtx: Context) {
         if (books.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "还没有画册。\n点右上角「＋ 做一本新画册」。",
-                    color = Ink.copy(alpha = 0.45f), fontSize = 13.sp,
-                    lineHeight = 22.sp, textAlign = TextAlign.Center
+                    "还没有画册",
+                    color = Ink.copy(alpha = 0.45f), fontSize = 14.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         } else {
@@ -787,7 +798,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                         .testTag("shelf-hide-ok")
                         .semantics { testTagsAsResourceId = true }
                 ) {
-                    Text("隐藏", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("隐藏", color = ShelfAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -829,7 +840,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                         .testTag("shelf-del-ok")
                         .semantics { testTagsAsResourceId = true }
                 ) {
-                    Text("删除", color = Danger, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("删除", color = ShelfDanger, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -929,7 +940,7 @@ private fun BookCard(
 private fun rememberCover(ctx: Context, b: Book): ImageBitmap? {
     val rel = b.coverKey
     val key = "shelf:${b.key}:" + (rel ?: "-")
-    var bmp by remember(key) { mutableStateOf(Thumbs.peek(key)?.asImageBitmap()) }
+    var bmp by remember(key) { mutableStateOf(Thumbs.peek(key, 220)?.asImageBitmap()) }
     LaunchedEffect(key) {
         if (bmp != null || rel.isNullOrBlank()) { return@LaunchedEffect }
         val got = withContext(Dispatchers.IO) {
