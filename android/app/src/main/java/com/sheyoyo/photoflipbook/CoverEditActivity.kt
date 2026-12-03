@@ -440,7 +440,7 @@ restored = true
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "✓ 完成", color = Color.White, fontSize = 14.sp,
+                "✓ 完成", color = OnAccent, fontSize = 14.sp,
                 modifier = Modifier
                     .testTag("ce-done")
                     .clip(RoundedCornerShape(14.dp))
@@ -458,7 +458,7 @@ restored = true
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
-                "＋ 新增文字", color = Color.White, fontSize = 13.sp,
+                "＋ 新增文字", color = OnAccent, fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-add")
                     .clip(RoundedCornerShape(14.dp))
@@ -781,7 +781,7 @@ restored = true
     if (tip.isNotEmpty()) {
         Box(Modifier.fillMaxSize().padding(bottom = 168.dp), contentAlignment = Alignment.BottomCenter) {
             Text(
-                tip, color = Color.White, fontSize = 13.sp,
+                tip, color = Paper, fontSize = 13.sp,
                 modifier = Modifier
                     .testTag("ce-tip")
                     .background(Ink.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
@@ -997,7 +997,7 @@ private fun CoverBar(
                                         if (hid) "$t（已删）" else t,
                                         color = when {
                                             hid -> Danger
-                                            on -> Color.White
+                                            on -> OnAccent
                                             else -> Ink.copy(alpha = 0.8f)
                                         },
                                         fontSize = 12.sp, maxLines = 1,
@@ -1017,7 +1017,7 @@ private fun CoverBar(
                                 val on = sel == k
                                 Text(
                                     "文字$nn",
-                                    color = if (on) Color.White else Ink.copy(alpha = 0.8f),
+                                    color = if (on) OnAccent else Ink.copy(alpha = 0.8f),
                                     fontSize = 12.sp, maxLines = 1,
                                     modifier = Modifier
                                         .testTag("ce-el-$k")
@@ -1162,7 +1162,7 @@ private fun BarChip(
         label,
         color = when {
             danger -> Danger
-            on -> Color.White
+            on -> OnAccent
             else -> Ink.copy(alpha = 0.8f)
         },
         fontSize = 12.sp,

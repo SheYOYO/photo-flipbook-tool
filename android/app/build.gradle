@@ -11,9 +11,9 @@ android {
         applicationId "com.sheyoyo.photoflipbook"
         minSdk 24          // 技能库建议 24，别默认 26
         targetSdk 34
-        versionCode 29
-        // ★ 0.4.0-m5e = 取景框撑满高度 \+ 按钮移到左列 \+ 撤掉「应用到全部」
-        versionName "0.4.0-m5e"
+        versionCode 32
+        // ★ 0.5.0-m6c = 暗房配色 + 书架/工作台去字化（删 3 条最长提示）
+        versionName "0.5.0-m6c"
     }
 
     buildTypes {

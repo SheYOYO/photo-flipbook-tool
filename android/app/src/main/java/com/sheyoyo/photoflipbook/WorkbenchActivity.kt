@@ -892,9 +892,12 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                         if (photos.isEmpty()) {
                             Box(Modifier.fillMaxSize().testTag("wb-empty"),
                                 contentAlignment = Alignment.Center) {
-                                Text("还没有照片。\n点右上角「选照片」从相册里选。",
-                                    color = Ink.copy(alpha = 0.45f), fontSize = 13.sp,
-                                    lineHeight = 22.sp, textAlign = TextAlign.Center)
+                                // ★ m6b：从「还没有照片。\n点右上角「选照片」从相册里选。」
+                                //   压成 4 个字 —— 空白页本来就有右上角的「选照片」，
+                                //   再用一行字指着它说一遍属于复述。
+                                Text("还没有照片",
+                                    color = Ink.copy(alpha = 0.45f), fontSize = 14.sp,
+                                    textAlign = TextAlign.Center)
                             }
                         } else {
                             PhotoGrid(
@@ -945,12 +948,12 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                             },
                         )
                     } else if (selected.isEmpty() && photos.isNotEmpty()) {
-                        Text(
-                            "点一张照片可单独改它的版面；长按可拖着排序"
-                                + if (outputLabel.isBlank()) ""
-                                  else "　输出目录：$outputLabel",
-                            color = Ink.copy(alpha = 0.4f), fontSize = 11.sp,
-                            modifier = Modifier.padding(top = 8.dp).testTag("wb-hint"))
+                        // ★★ m6b（2026-12-03）**删除**这条：
+                        //   「点一张照片可单独改它的版面；长按可拖着排序　输出目录：…」
+                        //   它是全项目最长的一句说明书（一句话教两个操作，再顺带报一个路径）。
+                        //   他说"UI 上面显示的提示文字太多了"—— 这条是典型。
+                        //   ⚠ 别改成"缩短版"再加回来：这两个操作都是通用手势（点=选中、长按=拖动），
+                        //     和系统相册一致，不需要教；真需要时在 ⋯ 菜单里放"操作说明"。
                     }
                 }
             }
@@ -1089,8 +1092,10 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     if (tip.isNotEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
-            Text(tip, color = Color.White, fontSize = 13.sp,
-                modifier = Modifier.background(Ink.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
+            // ★ m6a：toast 反转成「浅底深字」—— 深色界面上 Ink 是暖白，
+            //   原来的「墨底白字」会变成「白底白字」，一个字都看不见。
+            Text(tip, color = Paper, fontSize = 13.sp,
+                modifier = Modifier.background(Ink.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .clickable { tip = "" })
         }
@@ -1269,17 +1274,19 @@ private fun PhotoGrid(
                             modifier = Modifier.align(Alignment.Center))
                     }
                     // 序号角标 —— ★ 用 index+1（不是 p.order）：拖拽时即时跟着新位置走
+                    //   ★ m6a：底从「墨 65%」改成「黑 62%」—— 深色界面下 Ink 是暖白，
+                    //     再用 Ink 做底会把白字吞掉（对比度 1.3:1）。
                     Box(Modifier.align(Alignment.BottomStart).padding(4.dp)
-                        .background(Ink.copy(alpha = 0.65f), CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f), CircleShape)
                         .padding(horizontal = 6.dp, vertical = 1.dp)) {
-                        Text("${index + 1}", color = Color.White, fontSize = 10.sp,
+                        Text("${index + 1}", color = Color(0xFFEDEBE7), fontSize = 10.sp,
                             maxLines = 1, overflow = TextOverflow.Clip)
                     }
                     if (isSel) {
                         Box(Modifier.align(Alignment.TopEnd).padding(4.dp)
                             .size(18.dp).background(Accent, CircleShape),
                             contentAlignment = Alignment.Center) {
-                            Text("✓", color = Color.White, fontSize = 11.sp)
+                            Text("✓", color = OnAccent, fontSize = 11.sp)
                         }
                     }
                 }
@@ -1312,11 +1319,11 @@ private fun TabChip(label: String, on: Boolean, tag: String, onClick: () -> Unit
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         if (on) {
-            Text("✔", color = Color.White, fontSize = 10.sp)
+            Text("✔", color = OnAccent, fontSize = 10.sp)
         }
         Text(
             label,
-            color = if (on) Color.White else Ink.copy(alpha = 0.75f),
+            color = if (on) OnAccent else Ink.copy(alpha = 0.75f),
             fontSize = 11.sp,
         )
     }
@@ -1426,5 +1433,9 @@ internal fun parseHex(hex: String): Color = try {
     Color.Gray
 }
 
-internal val Danger = Color(0xFFB3261E)
-internal val Accent = Color(0xFF4A6FA5)
+// ★ m6a「暗房」配色：强调色从工具蓝换成香槟金 —— 与成品书页的米白同族，不割裂。
+//   ⚠ 金底属于**高亮度底色**，上面的字必须用 OnAccent（深褐），不能用白 ——
+//     白字压金底对比度只有 1.9:1，横屏户外根本看不清（WCAG 要 4.5:1）。
+internal val Danger = Color(0xFFC4665B)
+internal val Accent = Color(0xFFC8A96A)
+internal val OnAccent = Color(0xFF150F05)

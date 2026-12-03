@@ -248,10 +248,13 @@ private fun warmUpWebView(context: Context): WebView? = try {
     null
 }
 
-// 观感沿用书页那套"纸感"：米底、深墨字、衬线感靠字重与间距拉开
-internal val Paper = Color(0xFFF4F2EA)
-internal val Ink = Color(0xFF2C2C2A)
-internal val Line = Color(0x1F2C2C2A)
+// ★ m6a「暗房」：界面退到黑里，只让照片和书发亮。
+//   分工对齐专业工具（Lightroom / VSCO / Apple Books）：深色界面 + 浅色输出。
+//   ⚠ 这五个值改一处即全局换肤 —— 全书架/工作台/取景器/封面页都在用，
+//     不要在别处硬编码颜色，否则换肤会漏。
+internal val Paper = Color(0xFF0A0A0C)   // 背景：近黑（不是纯黑，纯黑死板）
+internal val Ink = Color(0xFFF2F0EC)     // 主文字：暖白（不是冷白）
+internal val Line = Color(0x1AF2F0EC)    // 分隔线：暖白 10%（深底上用浅线）
 
 @Composable
 internal fun PhotoFlipbookTheme(content: @Composable () -> Unit) {
@@ -536,18 +539,11 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                 color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-count")
             )
-            // ★ 第十七轮：删除入口是**长按**（放不下第 7 颗按钮、也不该改卡片几何）⇒
-            //   必须把"长按"这件事**写在脸上**，否则等于没做（他这次就是没找到）。
-            //   ⚠ 只占这一行里已有的空白（同行内联），**不改行高、不动卡片位置** ——
-            //     那条 493px / 420px 的逐像素基准不能破。
-            Spacer(Modifier.width(8.dp))
-            Text(
-                // ★ R34：教学画册长按改成「隐藏」了 ⇒ 这行提示也要跟着改，
-                //   否则他长按教学画册看到"可删除"会以为找错了。
-                "长按画册可删除或隐藏",
-                color = Ink.copy(alpha = 0.34f), fontSize = 11.sp,
-                modifier = Modifier.testTag("shelf-hint")
-            )
+            // ★★ m6a（2026-12-03）**删除**「长按画册可删除或隐藏」。
+            //   他是原话点名的："UI 上面显示的提示文字太多了"。
+            //   这行是纯功能说明，却占着顶栏最显眼的位置（11sp 灰字，紧跟标题）。
+            //   ⇒ 删掉。长按之后有确认弹层，弹层标题会说明动作，不需要常驻预告。
+            //   ⚠ 别再加回来：想告诉用户"能长按"，用动画/首次引导，不要用常驻文字。
             Spacer(Modifier.weight(1f))
 
             // ★★ R34（2026-10-15）：**内置画册 开/关** —— 放在「翻页声」左边，样式与它一致。
@@ -556,8 +552,10 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             //   ⚠ 文案格式照翻页声那颗：开 = 「内置画册 开」，关 = 「内置画册 关」。
             //   ⚠ 关掉 = 教学画册**从书架彻底消失**（见上面拼表处），随时能放回来。
             //   ⚠ 默认显示（GuideHidePrefs 默认 false）⇒ 首次进来行为与以前一致。
+            // ★★ m6a：顶栏右侧全部「去字化」—— 原来四组共 30 个字，现在 9 个字 + 1 个符号。
+            //   只砍文案、不砍功能：点击区域、testTag、行为全部原样保留。
             Text(
-                if (guideHidden) "内置画册 关" else "内置画册 开",
+                if (guideHidden) "内置 关" else "内置 开",
                 color = if (guideHidden) Ink.copy(alpha = 0.42f) else Accent,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-guide-toggle").clickable {
@@ -575,7 +573,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             //   ⚠ 默认开：新增功能不该默认"没反应"，否则他会以为没做。
             var sfxOn by remember { mutableStateOf(SfxPrefs.isOn(ctx)) }
             Text(
-                if (sfxOn) "翻页声 开" else "翻页声 关",
+                if (sfxOn) "声音 开" else "声音 关",
                 color = if (sfxOn) Accent else Ink.copy(alpha = 0.42f),
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-sfx").clickable {
@@ -587,13 +585,16 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             )
             Spacer(Modifier.width(14.dp))
 
+            // ★ m6a：字改成符号（↻），字号放大到 17sp 保证点得到
             Text(
-                "刷新", color = Accent, fontSize = 13.sp,
+                "↻", color = Accent, fontSize = 17.sp,
                 modifier = Modifier.testTag("shelf-refresh").clickable { refresh++; tip = "已刷新" }
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
+            // ★ m6a：「＋ 做一本新画册」→ 只留「＋」。文案进无字按钮，
+            //   这是全屏唯一的金色实心元素（设计稿 A 屏那颗圆钮）。
             Text(
-                "＋ 做一本新画册", color = Accent, fontSize = 13.sp,
+                "＋", color = Accent, fontSize = 20.sp,
                 modifier = Modifier.testTag("shelf-new").clickable {
                     try {
                         ctx.startActivity(Intent(ctx, WorkbenchActivity::class.java))
@@ -622,15 +623,10 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                 fontSize = 12.sp
             )
             Spacer(Modifier.weight(1f))
+            // ★ m6a：删掉「刷新书库」——它和顶栏「↻」是同一件事（都只是 refresh++），
+            //   两个入口并排摆着属于重复。
             Text(
-                "刷新书库", color = Accent, fontSize = 13.sp,
-                modifier = Modifier.testTag("shelf-lib-rescan").clickable {
-                    refresh++; tip = "已刷新书库"
-                }
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "绑定书库文件夹…", color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
+                "绑定…", color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-lib-bind").clickable {
                     try { libLauncher.launch(null) }
                     catch (t: Throwable) { tip = "这台手机打不开文件夹选择器" }
@@ -642,9 +638,9 @@ private fun ShelfScreen(root: File, appCtx: Context) {
         if (books.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "还没有画册。\n点右上角「＋ 做一本新画册」。",
-                    color = Ink.copy(alpha = 0.45f), fontSize = 13.sp,
-                    lineHeight = 22.sp, textAlign = TextAlign.Center
+                    "还没有画册",
+                    color = Ink.copy(alpha = 0.45f), fontSize = 14.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         } else {
