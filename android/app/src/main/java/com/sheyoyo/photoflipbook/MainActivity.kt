@@ -191,6 +191,15 @@ class MainActivity : ComponentActivity() {
         //     ⇒ 标题与卡片的位置一个像素不变，只是白边没了。
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // ★★ m7a：书架改浅色后，**系统栏图标必须跟着翻黑**。
+        //   themes.xml 里写的是 `windowLightStatusBar=false`（= 白图标），那是给工作台的深底用的；
+        //   白图标压米白底，时间和电量会淡到几乎看不见（m7a 首次装机实测到）。
+        //   所以按页面动态设：书架黑图标，工作台/封面页白图标（各自 onCreate 里反向设一次）。
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
         // ★ 开着 WebView 调试 —— 否则验收时"看不见"书页里面发生了什么
         //   （书是网页，DOM 才是真相；只靠截图只能判到"像不像"）。
         //   ⚠ 只有 debug 包有意义；正式包要去掉。
@@ -248,13 +257,19 @@ private fun warmUpWebView(context: Context): WebView? = try {
     null
 }
 
-// ★ m6a「暗房」：界面退到黑里，只让照片和书发亮。
-//   分工对齐专业工具（Lightroom / VSCO / Apple Books）：深色界面 + 浅色输出。
-//   ⚠ 这五个值改一处即全局换肤 —— 全书架/工作台/取景器/封面页都在用，
-//     不要在别处硬编码颜色，否则换肤会漏。
-internal val Paper = Color(0xFF0A0A0C)   // 背景：近黑（不是纯黑，纯黑死板）
-internal val Ink = Color(0xFFF2F0EC)     // 主文字：暖白（不是冷白）
-internal val Line = Color(0x1AF2F0EC)    // 分隔线：暖白 10%（深底上用浅线）
+// ★ m7a（2026-12-03）：**两层分工定下来** —— 书架是「展厅」，工作台是「暗房」。
+//   他看过 m6c 的真机截图后改口：书架的底应该白。
+//   逻辑其实说得通：书是纸做的成品，摆它的房间要亮；编辑它的时候要暗。
+//   ⚠ 所以配色**必须拆成两套**，不能靠改一套常量通吃：
+//     编辑页（工作台/取景器/封面页）有 50 多处用 Ink，跟着改回深墨会在深底上全部隐形。
+//     那三处各自的 Dark* 常量在 WorkbenchActivity.kt 末尾。
+internal val Paper = Color(0xFFF4F2EA)   // 书架背景：米白纸
+internal val Ink = Color(0xFF2C2C2A)     // 书架主文字：深墨
+internal val Line = Color(0x1F2C2C2A)    // 书架分隔线：深墨 12%（浅底上用深线）
+// ★ 书架的强调色仍用金色系，但**必须加深**：浅金 #C8A96A 压在米白上只有 2.2:1，
+//   顶栏那些 13sp 的小字会糊成一片。压深到 #8A6B2F 后到 4.9:1，色相还在。
+internal val ShelfAccent = Color(0xFF8A6B2F)
+internal val ShelfDanger = Color(0xFFA4332B)
 
 @Composable
 internal fun PhotoFlipbookTheme(content: @Composable () -> Unit) {
@@ -556,7 +571,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             //   只砍文案、不砍功能：点击区域、testTag、行为全部原样保留。
             Text(
                 if (guideHidden) "内置 关" else "内置 开",
-                color = if (guideHidden) Ink.copy(alpha = 0.42f) else Accent,
+                color = if (guideHidden) Ink.copy(alpha = 0.42f) else ShelfAccent,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-guide-toggle").clickable {
                     val next = !guideHidden
@@ -574,7 +589,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             var sfxOn by remember { mutableStateOf(SfxPrefs.isOn(ctx)) }
             Text(
                 if (sfxOn) "声音 开" else "声音 关",
-                color = if (sfxOn) Accent else Ink.copy(alpha = 0.42f),
+                color = if (sfxOn) ShelfAccent else Ink.copy(alpha = 0.42f),
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("shelf-sfx").clickable {
                     val next = !sfxOn
@@ -587,14 +602,14 @@ private fun ShelfScreen(root: File, appCtx: Context) {
 
             // ★ m6a：字改成符号（↻），字号放大到 17sp 保证点得到
             Text(
-                "↻", color = Accent, fontSize = 17.sp,
+                "↻", color = ShelfAccent, fontSize = 17.sp,
                 modifier = Modifier.testTag("shelf-refresh").clickable { refresh++; tip = "已刷新" }
             )
             Spacer(Modifier.width(16.dp))
             // ★ m6a：「＋ 做一本新画册」→ 只留「＋」。文案进无字按钮，
             //   这是全屏唯一的金色实心元素（设计稿 A 屏那颗圆钮）。
             Text(
-                "＋", color = Accent, fontSize = 20.sp,
+                "＋", color = ShelfAccent, fontSize = 20.sp,
                 modifier = Modifier.testTag("shelf-new").clickable {
                     try {
                         ctx.startActivity(Intent(ctx, WorkbenchActivity::class.java))
@@ -619,7 +634,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
             )
             Text(
                 if (libName.isBlank()) "未绑定" else libName,
-                color = if (libName.isBlank()) Ink.copy(alpha = 0.45f) else Accent,
+                color = if (libName.isBlank()) Ink.copy(alpha = 0.45f) else ShelfAccent,
                 fontSize = 12.sp
             )
             Spacer(Modifier.weight(1f))
@@ -783,7 +798,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                         .testTag("shelf-hide-ok")
                         .semantics { testTagsAsResourceId = true }
                 ) {
-                    Text("隐藏", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("隐藏", color = ShelfAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -825,7 +840,7 @@ private fun ShelfScreen(root: File, appCtx: Context) {
                         .testTag("shelf-del-ok")
                         .semantics { testTagsAsResourceId = true }
                 ) {
-                    Text("删除", color = Danger, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("删除", color = ShelfDanger, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {

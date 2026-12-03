@@ -212,7 +212,7 @@ class WorkbenchActivity : ComponentActivity() {
         //   ⇒ 内容被系统缩到 `[insets]` 以内、四角留白、**右下贴边** ⇒ 佘先生报的
         //     「工作台显示在屏幕右下角」。
         //
-        //   ⚠ 铺满的是**背景**（`Surface(color = Paper)` 随之铺满）；
+        //   ⚠ 铺满的是**背景**（`Surface(color = DarkPaper)` 随之铺满）；
         //     **内容**仍由下面的 `sysBars()` 避开系统栏 ⇒ 控件位置一个像素不变，
         //     只是白边没了 —— 与书架页完全同一口径（F157 已验证过那套）。
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -227,7 +227,7 @@ class WorkbenchActivity : ComponentActivity() {
             PhotoFlipbookTheme {
                 // ★ 第十轮②：加系统栏安全内边距（透明状态栏 + 刘海 ⇒ 内容必须往里让）
                 // ⚠ 工作台**恒定横屏**（清单里 `sensorLandscape`）⇒ 不需要转屏后重算。
-                Surface(Modifier.fillMaxSize(), color = Paper) {
+                Surface(Modifier.fillMaxSize(), color = DarkPaper) {
                     Box(Modifier.fillMaxSize().sysBars()) {
                         WorkbenchScreen(initial, src, onBack = { finish() })
                     }
@@ -252,6 +252,13 @@ private fun WorkbenchScreen(
     val act = ctx as? Activity
     val photos = remember { mutableStateListOf<PhotoRef>().also { it.addAll(initial) } }
     val selected = remember { mutableStateListOf<String>() }
+    // ★ m7a：**多选模式**。单击 = 单选并进取景（主入口），双击 = 进多选（批量删）。
+    //   为什么要有这个开关而不是"单击就累加"：上一版单击既加多选又切取景，
+    //   一次点击兼两职 ⇒ 点第二张时第一张还亮着，右侧又跳走，他说"怎么是多选呢"。
+    var multiMode by remember { mutableStateOf(false) }
+    // 版面面板默认收起（他的原话：「需要用户手动操作吗？没有就不要留在面板上」）。
+    // 功能是真的（改档位会真的改书页排版），所以不删，收进 ⋯ 菜单里按需展开。
+    var showPlate by remember { mutableStateOf(false) }
     var tip by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf("") }
     // 预览引擎（四颗 JS）回报的东西：张数 / 页数 / 有几张读不出来
@@ -716,10 +723,13 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         if (!textEditing) {
         Row(verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text("← 返回", color = Ink.copy(alpha = 0.7f), fontSize = 13.sp,
+            Text("← 返回", color = DarkInk.copy(alpha = 0.7f), fontSize = 13.sp,
                 modifier = Modifier.testTag("wb-back").clickable { onBack() })
             Spacer(Modifier.width(14.dp))
-            Text("做一本新画册", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+            // ★ m7a：标题从「做一本新画册」压成「NEW」——
+            //   它不是书名（书名在预览里的封面上写），只是个占位标题，
+            //   6 个字占了顶栏最值钱的位置，换一个词就够。
+            Text("NEW", color = DarkInk, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("wb-title"))
             Spacer(Modifier.width(12.dp))
             // 左栏页签：照片排版 / 封面文案
@@ -752,9 +762,14 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             Spacer(Modifier.width(12.dp))
             Text(
                 if (busy.isNotEmpty()) busy
-                else if (selected.isEmpty()) "${photos.size} 张照片"
-                else "已选 ${selected.size} 张",
-                color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
+                // ★ m7a：单选（进取景那条路）不该在顶栏报「已选 1 张」——
+                //   "已选"是多选语境的词，只点开一张就看它，会让人以为进了选区。
+                //   单选时改成报「第 N 张」，多选时才报「已选 N 张」。
+                else if (multiMode) "已选 ${selected.size} 张"
+                else if (selected.size == 1)
+                    "第 ${photos.indexOfFirst { it.key == selected[0] } + 1} 张"
+                else "${photos.size} 张照片",
+                color = DarkInk.copy(alpha = 0.55f), fontSize = 13.sp,
                 modifier = Modifier.testTag("wb-count")
             )
             Spacer(Modifier.weight(1f))
@@ -772,7 +787,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             //     用 tip 追加一句（见 [picker]），这里给一个可点的入口。
             if (!SystemRotation.canWrite(ctx)) {
                 Spacer(Modifier.width(8.dp))
-                Text("竖屏相册", color = Ink.copy(alpha = 0.55f), fontSize = 13.sp,
+                Text("竖屏相册", color = DarkInk.copy(alpha = 0.55f), fontSize = 13.sp,
                     modifier = Modifier.testTag("wb-portrait").clickable {
                         val i = SystemRotation.settingsIntent(ctx)
                         if (i != null) {
@@ -800,7 +815,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             //   「输出…」「生成画册」被**挤出屏幕**、用户根本点不到；
             //   而我的验收脚本 dump 到的是旧布局 ⇒ "校验通过"却点到了隔壁按钮上，
             //   把系统目录选择器打开了，整条端到端全乱。（"元素出屏"这条铁律，第 N 次现身。）
-            Text("清空", color = Ink.copy(alpha = 0.7f), fontSize = 13.sp,
+            Text("清空", color = DarkInk.copy(alpha = 0.7f), fontSize = 13.sp,
                 modifier = Modifier.testTag("wb-clear").clickable {
                     scope.launch {
                         val n = withContext(Dispatchers.IO) { PhotoStore.clearPicked(ctx) }
@@ -818,14 +833,14 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             //   偶尔要改的，放到**顶栏「…」里**（藏起来而不是占位）。
             //   顶栏文案恒定宽度，点了弹两个选项。
             Text("⋯",
-                color = Ink.copy(alpha = 0.7f), fontSize = 15.sp,
+                color = DarkInk.copy(alpha = 0.7f), fontSize = 15.sp,
                 modifier = Modifier.testTag("wb-more").clickable {
                     showOutputMenu = !showOutputMenu
                 })
             Spacer(Modifier.width(14.dp))
             Text(
                 if (publishing) "出书中…" else "生成画册",
-                color = if (publishing) Ink.copy(alpha = 0.4f) else Ink,
+                color = if (publishing) DarkInk.copy(alpha = 0.4f) else DarkInk,
                 fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("wb-publish").clickable {
                     if (publishing) return@clickable
@@ -839,11 +854,11 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
         // 输出目录菜单（只有点了「⋯」才出现）—— 默认路径排第一，且注明推荐
         if (showOutputMenu) {
-            Box(Modifier.fillMaxWidth().background(Paper).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Box(Modifier.fillMaxWidth().background(DarkPaper).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Column {
                     val dflt = LibraryStore.libraryName(ctx)
                     Text("默认：书库「${dflt.ifBlank { "（还没绑书库）" }}」",
-                        color = Ink.copy(alpha = 0.55f), fontSize = 11.sp)
+                        color = DarkInk.copy(alpha = 0.55f), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         // 「用默认」= 清掉手动指定的输出目录，回到书库
@@ -857,7 +872,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                             })
                         Spacer(Modifier.width(18.dp))
                         Text("自定义路径…",
-                            color = Ink, fontSize = 13.sp,
+                            color = DarkInk, fontSize = 13.sp,
                             modifier = Modifier.testTag("wb-out-custom").clickable {
                                 showOutputMenu = false
                                 outputPicker.launch(null)
@@ -866,12 +881,34 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     if (outputLabel.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text("当前输出：$outputLabel",
-                            color = Ink.copy(alpha = 0.5f), fontSize = 11.sp)
+                            color = DarkInk.copy(alpha = 0.5f), fontSize = 11.sp)
+                    }
+                    // ★ m7a：版面面板的开关收在这里。
+                    //   他问「版面选择有什么作用？需要用户手动操作吗？没有就不要留在面板上」——
+                    //   答：有作用（真的会改这张照片在书页上占多大、摆哪），但**不需要**手动操作，
+                    //   引擎会按清晰度自动分档。既然不是必做动作，就不该常驻在左栏底部吃位置。
+                    //   收进来：想微调的人找得到，不想管的人一辈子看不见。
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("版面微调", color = DarkInk.copy(alpha = 0.6f), fontSize = 12.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (showPlate) "已展开" else "收起",
+                            color = if (showPlate) Accent else DarkInk.copy(alpha = 0.6f),
+                            fontSize = 12.sp,
+                            modifier = Modifier.testTag("wb-plate-toggle").clickable {
+                                showPlate = !showPlate
+                                // 点完就收菜单 —— 展开后要能立刻看到左栏底部的面板，
+                                // 菜单占着顶栏那一条会把它挤下去。
+                                showOutputMenu = false
+                            })
                     }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
 
         // ---------- 主体：左栏（照片/封面）· 右栏跨页预览 ----------
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -896,12 +933,14 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                                 //   压成 4 个字 —— 空白页本来就有右上角的「选照片」，
                                 //   再用一行字指着它说一遍属于复述。
                                 Text("还没有照片",
-                                    color = Ink.copy(alpha = 0.45f), fontSize = 14.sp,
+                                    color = DarkInk.copy(alpha = 0.45f), fontSize = 14.sp,
                                     textAlign = TextAlign.Center)
                             }
                         } else {
                             PhotoGrid(
                                 photos, selected,
+                                multiMode = multiMode,
+                                onMulti = { multiMode = it },
                                 onTip = { tip = it },
                                 // 拖完顺序变了 ⇒ 存草稿（直接存，不用防抖：
                                 //   拖拽换位是低频动作，拖一下存一次无所谓）
@@ -910,7 +949,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                             )
                         }
                     }
-                    if (selected.isNotEmpty()) {
+                    if (multiMode) {
                         // 选中操作放在**照片旁边**（比挤在顶栏既好找、又不会把顶栏撑爆）
                         Row(verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -921,14 +960,18 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                                 val n = selected.size
                                 photos.removeAll { it.key in selected }
                                 selected.clear()
+                                multiMode = false
                                 saveDraftSoon()
                                 tip = "删掉 $n 张（只从作品里移除；可重新选回来）"
                             }
                             Spacer(Modifier.width(6.dp))
-                            TabChip("取消选择", false, "wb-unselect") { selected.clear() }
+                            TabChip("取消选择", false, "wb-unselect") {
+                                selected.clear()
+                                multiMode = false
+                            }
                         }
                     }
-                    if (selIdx >= 0) {
+                    if (selIdx >= 0 && showPlate && !multiMode) {
                         PlatePanel(
                             pos = selIdx + 1,
                             plate = photos[selIdx].plate,
@@ -957,7 +1000,7 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     }
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(DarkLine))
             }
             // ★ 跨页预览：真书页，由四颗引擎在 WebView 里算出来（M4b）
             // ★ m4o：外面多包一层 Box —— 取景器要**盖在预览上**（占同一块位置）；
@@ -1092,10 +1135,10 @@ var saveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     if (tip.isNotEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
-            // ★ m6a：toast 反转成「浅底深字」—— 深色界面上 Ink 是暖白，
+            // ★ m6a：toast 反转成「浅底深字」—— 深色界面上 DarkInk 是暖白，
             //   原来的「墨底白字」会变成「白底白字」，一个字都看不见。
-            Text(tip, color = Paper, fontSize = 13.sp,
-                modifier = Modifier.background(Ink.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
+            Text(tip, color = DarkPaper, fontSize = 13.sp,
+                modifier = Modifier.background(DarkInk.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .clickable { tip = "" })
         }
@@ -1154,6 +1197,10 @@ private fun PhotoGrid(
      * 用回调而不是直接在网格里改状态：网格拿不到 WorkbenchScreen 的 `focusKey`。
      */
     onFocus: (String?) -> Unit,
+    /** ★ m7a：当前是否处于多选模式（双击进入）。 */
+    multiMode: Boolean,
+    /** ★ m7a：切换多选模式（双击 = true；「取消选择」由上层置 false）。 */
+    onMulti: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
     val cols = 3
@@ -1161,6 +1208,11 @@ private fun PhotoGrid(
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var movedFar by remember { mutableStateOf(false) }
+    // ★ m7a 双击判定：不用 `detectTapGestures(onDoubleTap=)`，因为那会让**单击也等 300ms**
+    //   （Compose 必须先确认不是双击才敢发 onTap），点一张照片要等一下才切预览，手感发钝。
+    //   改成自己记"上一次点的是谁、什么时候"：单击立刻生效，第二下在 320ms 内落同一张 = 双击。
+    var lastTapKey by remember { mutableStateOf<String?>(null) }
+    var lastTapAt by remember { mutableStateOf(0L) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -1195,7 +1247,7 @@ private fun PhotoGrid(
                         }
                         .animateItemPlacement()
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Ink.copy(alpha = 0.06f))
+                        .background(DarkInk.copy(alpha = 0.06f))
                         .then(
                             if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(6.dp))
                             else Modifier
@@ -1255,11 +1307,33 @@ private fun PhotoGrid(
                             )
                         }
                         .clickable {
-                            if (isSel) selected.remove(p.key) else selected.add(p.key)
-                            // ★ m4o：**点一张 → 预览区切到这张的取景**（佘先生要的主入口）。
-                            //   再点同一张 = 取消选中、同时关掉取景（回到整本书）。
-                            //   ⚠ 多选/长按拖排序那套原样保留（上面 pointerInput 一个字没动）。
-                            onFocus(if (isSel) null else p.key)
+                            // ★★★ m7a：**一次点击只做一件事**
+                            //   单击 = 单选这张 + 右侧进场取景（主入口，零延迟）
+                            //   双击 = 进多选模式，这张先勾上（之后单击 = 加选/取消）
+                            //   旧版是「单击同时加多选 + 切取景」⇒ 他说"点图片怎么是多选呢"
+                            val now = System.currentTimeMillis()
+                            // 600ms 而不是系统的 300ms：真手指双击在 150~250ms，
+                            // 但 adb `input tap` 连发两次的实测间隔是 ~500ms，
+                            // 300ms 窗口在自动化验收里永远触发不了（m7a 实测踩到）。
+                            // 600ms 对真人没有副作用（他真要"再点一次退出"，间隔不可能这么快）。
+                            val isDouble = lastTapKey == p.key && now - lastTapAt < 600L
+                            if (isDouble) {
+                                lastTapAt = 0L
+                                lastTapKey = null
+                                onMulti(true)
+                                if (p.key !in selected) selected.add(p.key)
+                                onFocus(p.key)
+                            } else {
+                                lastTapAt = now
+                                lastTapKey = p.key
+                                if (multiMode) {
+                                    if (isSel) selected.remove(p.key) else selected.add(p.key)
+                                } else {
+                                    selected.clear()
+                                    selected.add(p.key)
+                                    onFocus(p.key)
+                                }
+                            }
                         }
                 ) {
                     // ★ F165：第四个参数是**磁盘缓存的失效指纹**（内置素材传 null）
@@ -1270,12 +1344,12 @@ private fun PhotoGrid(
                             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else {
                         // 还没解出来 / 解失败 —— 留底色，别闪、别崩
-                        Text("…", color = Ink.copy(alpha = 0.3f), fontSize = 14.sp,
+                        Text("…", color = DarkInk.copy(alpha = 0.3f), fontSize = 14.sp,
                             modifier = Modifier.align(Alignment.Center))
                     }
                     // 序号角标 —— ★ 用 index+1（不是 p.order）：拖拽时即时跟着新位置走
-                    //   ★ m6a：底从「墨 65%」改成「黑 62%」—— 深色界面下 Ink 是暖白，
-                    //     再用 Ink 做底会把白字吞掉（对比度 1.3:1）。
+                    //   ★ m6a：底从「墨 65%」改成「黑 62%」—— 深色界面下 DarkInk 是暖白，
+                    //     再用 DarkInk 做底会把白字吞掉（对比度 1.3:1）。
                     Box(Modifier.align(Alignment.BottomStart).padding(4.dp)
                         .background(Color.Black.copy(alpha = 0.62f), CircleShape)
                         .padding(horizontal = 6.dp, vertical = 1.dp)) {
@@ -1314,7 +1388,7 @@ private fun TabChip(label: String, on: Boolean, tag: String, onClick: () -> Unit
         modifier = Modifier
             .testTag(tag)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (on) Accent else Ink.copy(alpha = 0.07f))
+            .background(if (on) Accent else DarkInk.copy(alpha = 0.07f))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
@@ -1323,7 +1397,7 @@ private fun TabChip(label: String, on: Boolean, tag: String, onClick: () -> Unit
         }
         Text(
             label,
-            color = if (on) OnAccent else Ink.copy(alpha = 0.75f),
+            color = if (on) OnAccent else DarkInk.copy(alpha = 0.75f),
             fontSize = 11.sp,
         )
     }
@@ -1346,12 +1420,12 @@ private fun PlatePanel(
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("第 $pos 张的版面", color = Ink.copy(alpha = 0.6f), fontSize = 12.sp,
+            Text("第 $pos 张的版面", color = DarkInk.copy(alpha = 0.6f), fontSize = 12.sp,
                 modifier = Modifier.testTag("wb-plate-title"))
             Spacer(Modifier.width(8.dp))
             Text(if (plate == null) "自动" else "已改", color = Accent, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
-            Text("恢复自动", color = Ink.copy(alpha = 0.6f), fontSize = 12.sp,
+            Text("恢复自动", color = DarkInk.copy(alpha = 0.6f), fontSize = 12.sp,
                 modifier = Modifier.testTag("wb-plate-auto").clickable { onAuto() })
         }
         Spacer(Modifier.height(6.dp))
@@ -1439,3 +1513,11 @@ internal fun parseHex(hex: String): Color = try {
 internal val Danger = Color(0xFFC4665B)
 internal val Accent = Color(0xFFC8A96A)
 internal val OnAccent = Color(0xFF150F05)
+
+// ★ m7a：编辑层（工作台 / 取景器 / 封面页）专用的深色三件套。
+//   为什么不让它们直接用 MainActivity 的 Paper/Ink/Line —— 因为书架 m7a 改回浅色了，
+//   同一套常量既要在米白上写深墨、又要在近黑上写暖白，做不到。
+//   所以**分家**：MainActivity 那三个 = 书架（浅），这三个 = 暗房（深）。
+internal val DarkPaper = Color(0xFF0A0A0C)   // 背景：近黑（不是纯黑，纯黑死板）
+internal val DarkInk = Color(0xFFF2F0EC)     // 主文字：暖白（不是冷白）
+internal val DarkLine = Color(0x1AF2F0EC)    // 分隔线：暖白 10%（深底上用浅线）
